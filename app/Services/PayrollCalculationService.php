@@ -362,18 +362,10 @@ class PayrollCalculationService
             ];
         }
 
-        $holidays = PublicHoliday::query()
-            ->where('is_active', true)
-            ->whereBetween('holiday_date', [$effectiveStart->toDateString(), $effectiveEnd->toDateString()])
-            ->pluck('holiday_date')
-            ->map(fn ($date) => CarbonImmutable::parse($date)->toDateString())
-            ->all();
         $eligibleStatuses = ['M', 'C', 'S', 'SDC', 'PH', 'EO'];
-        $eligible = collect($attendance['days'] ?? [])->filter(function (array $day, string $date) use ($effectiveStart, $effectiveEnd, $holidays, $eligibleStatuses): bool {
+        $eligible = collect($attendance['days'] ?? [])->filter(function (array $day, string $date) use ($effectiveStart, $effectiveEnd, $eligibleStatuses): bool {
             $dayDate = CarbonImmutable::parse($date);
             return $dayDate->betweenIncluded($effectiveStart, $effectiveEnd)
-                && ! $dayDate->isSunday()
-                && ! in_array($dayDate->toDateString(), $holidays, true)
                 && in_array($day['status'] ?? null, $eligibleStatuses, true)
                 && (($day['status'] ?? null) !== 'S' || ($day['has_document'] ?? false));
         })->count();
@@ -382,7 +374,7 @@ class PayrollCalculationService
             'is_prorated' => true,
             'effective_start' => $effectiveStart->toDateString(),
             'effective_end' => $effectiveEnd->toDateString(),
-            'eligible_workdays' => $eligible,
+            'eligible_workdays' => min($eligible, $periodWorkdays),
             'period_workdays' => $periodWorkdays,
         ];
     }

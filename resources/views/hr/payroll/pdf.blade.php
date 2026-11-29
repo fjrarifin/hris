@@ -2,11 +2,12 @@
 <html>
 
 <head>
+	<meta charset="UTF-8">
 	<title>Slip Gaji</title>
 	<style>
 		@page {
 			size: A5 landscape;
-			margin: 7mm 8mm 7mm 8mm;
+			margin: 6mm 7mm 6mm 7mm;
 		}
 
 		* {
@@ -15,661 +16,592 @@
 
 		body {
 			font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-			font-size: 10px;
-			color: #1a1a1a;
+			font-size: 8.5pt;
+			color: #0f172a;
 			margin: 0;
 			padding: 0;
 		}
 
 		table {
 			border-collapse: collapse;
-		}
-
-		/* ===== OUTER CARD ===== */
-		.slip-card {
 			width: 100%;
-			border: 1pt solid #1a1a1a;
-			border-collapse: collapse;
 		}
 
-		.slip-card td {
+		.watermark {
+			position: fixed;
+			top: 32%;
+			left: 28%;
+			width: 44%;
+			opacity: 0.04;
+			z-index: 0;
+		}
+
+		.slip-wrapper {
+			position: relative;
+			z-index: 1;
+		}
+
+		.card {
+			width: 100%;
+			border: 0.9pt solid #cbd5e1;
+			background: #ffffff;
+		}
+
+		.rainbow-bar td {
+			height: 3pt;
 			padding: 0;
-			vertical-align: top;
+			font-size: 0;
+			line-height: 0;
 		}
 
-		/* ===== HEADER ===== */
-		.header-company {
-			font-size: 12pt;
+		.header-row td {
+			padding: 7pt 10pt;
+			border-bottom: 0.8pt solid #e2e8f0;
+			vertical-align: middle;
+			background: #ffffff;
+		}
+
+		.brand-title {
+			font-size: 10.5pt;
 			font-weight: 700;
+			color: #1e256e;
 			letter-spacing: 0.5pt;
-			text-align: center;
-			padding: 8pt 8pt;
-			vertical-align: middle;
-			border-right: 1pt solid #1a1a1a;
-			border-bottom: 1pt solid #1a1a1a;
 		}
 
-		.header-logo {
-			text-align: right;
+		.brand-sub {
+			font-size: 6.5pt;
+			color: #64748b;
+			margin-top: 1.5pt;
+			font-weight: 600;
+		}
+
+		.period-pill {
+			display: inline-block;
+			background: #1e256e;
+			color: #ffffff;
+			font-size: 7pt;
+			font-weight: 700;
+			padding: 3pt 8pt;
+			border-radius: 3pt;
+			letter-spacing: 0.2pt;
+		}
+
+		.conf-tag {
+			font-size: 5.5pt;
+			font-weight: 700;
+			letter-spacing: 1.2pt;
+			color: #ef4444;
+			margin-top: 3pt;
+			text-transform: uppercase;
+		}
+
+		.meta-row > td {
 			padding: 6pt 10pt;
-			vertical-align: middle;
-			border-bottom: 1pt solid #1a1a1a;
-		}
-
-		/* ===== INFO KARYAWAN ===== */
-		.tbl-info {
-			width: 100%;
-			border-collapse: collapse;
-		}
-
-		.tbl-info td {
-			padding: 1.5pt 2pt;
+			border-bottom: 0.8pt solid #e2e8f0;
+			background: #f8fafc;
 			vertical-align: top;
-			font-size: 5pt;
 		}
 
-		.info-label {
-			color: #666;
+		.br {
+			border-right: 0.8pt solid #cbd5e1;
+		}
+
+		.br-soft {
+			border-right: 0.8pt solid #e2e8f0;
+		}
+
+		.info-tbl td {
+			padding: 1.3pt 1.5pt;
+			font-size: 6.5pt;
+			vertical-align: top;
+		}
+
+		.info-lbl {
+			color: #64748b;
+			width: 52pt;
 			white-space: nowrap;
-			padding-right: 2pt;
 		}
 
 		.info-sep {
-			color: #666;
+			color: #94a3b8;
 			width: 6pt;
 		}
 
 		.info-val {
-			font-weight: 600;
-			padding-left: 4pt;
+			color: #0f172a;
+			font-weight: 700;
 		}
 
-		/* ===== PERIODE TAG ===== */
-		.periode-tag {
-			display: inline-block;
-			background: #1a1a1a;
-			color: #fff;
+		.absen-title {
 			font-size: 6pt;
 			font-weight: 700;
-			padding: 1.5pt 5pt;
-			border-radius: 2pt;
-			margin-bottom: 6pt;
-			letter-spacing: 0.3pt;
+			letter-spacing: 0.8pt;
+			color: #1e256e;
+			text-transform: uppercase;
+			margin-bottom: 3.5pt;
 		}
 
-		/* ===== ABSENSI GRID ===== */
-		.tbl-absen {
-			width: 100%;
-			border-collapse: collapse;
+		.absen-tbl td {
+			padding: 1.8pt 4pt 1.8pt 0;
+			font-size: 6.2pt;
+			vertical-align: middle;
+			white-space: nowrap;
 		}
 
-		.tbl-absen td {
-			padding: 1.5pt 4pt 1.5pt 0;
-			width: 33.33%;
-			vertical-align: top;
-		}
-
-		.absen-label {
-			font-size: 5pt;
-			color: #888;
-			display: block;
+		.absen-lbl {
+			color: #64748b;
 		}
 
 		.absen-val {
-			font-size: 6pt;
-			font-weight: 600;
-			display: block;
+			color: #0f172a;
+			font-weight: 700;
+			text-align: right;
+			padding-right: 8pt;
 		}
 
-		/* ===== SECTION HEADER ===== */
-		.section-title {
-			font-size: 6pt;
+		.sec-earn {
+			background: #eff6ff;
+			color: #1d4ed8;
+			font-size: 6.5pt;
 			font-weight: 700;
-			letter-spacing: 2.5pt;
-			color: #555;
+			letter-spacing: 2pt;
 			text-align: center;
 			padding: 4pt 0;
-			border-bottom: 1pt solid #ddd;
+			border-right: 0.8pt solid #cbd5e1;
+			border-bottom: 0.8pt solid #bfdbfe;
 		}
 
-		/* ===== LINE ITEMS ===== */
-		.tbl-item {
-			width: 100%;
-			border-collapse: collapse;
+		.sec-ded {
+			background: #fff1f2;
+			color: #be123c;
+			font-size: 6.5pt;
+			font-weight: 700;
+			letter-spacing: 2pt;
+			text-align: center;
+			padding: 4pt 0;
+			border-bottom: 0.8pt solid #fecdd3;
 		}
 
-		.tbl-item td {
-			padding: 1pt 10pt;
+		.items-wrap > td {
+			padding: 4pt 0;
 			vertical-align: top;
-			font-size: 5pt;
+			border-bottom: 0.8pt solid #e2e8f0;
+		}
+
+		.item-tbl td {
+			padding: 1.6pt 9pt;
+			font-size: 6.5pt;
+			vertical-align: middle;
 		}
 
 		.item-name {
-			width: 60%;
+			width: 62%;
+			color: #1e293b;
 		}
 
 		.item-cur {
 			width: 8%;
-			color: #888;
+			color: #94a3b8;
+			text-align: right;
+			padding-right: 2pt;
 		}
 
 		.item-amt {
-			width: 32%;
+			width: 30%;
 			text-align: right;
+			font-weight: 600;
+			color: #0f172a;
+			padding-left: 2pt;
 		}
 
-		.item-empty {
-			color: #bbb;
+		.ot-badge {
+			display: inline-block;
+			background: #dbeafe;
+			color: #1d4ed8;
+			font-size: 5.5pt;
+			font-weight: 700;
+			padding: 0.8pt 4pt;
+			border-radius: 2pt;
+			margin-left: 2pt;
 		}
 
-		/* ===== SUDAH DIBAYARKAN ===== */
 		.paid-title {
 			font-size: 6pt;
 			font-weight: 700;
-			letter-spacing: 2pt;
-			color: #555;
+			letter-spacing: 1.5pt;
+			color: #475569;
 			text-align: center;
-			padding: 4pt 0;
-			border-bottom: 1pt solid #eee;
+			padding: 3pt 0;
+			border-bottom: 0.6pt solid #e2e8f0;
+			background: #f8fafc;
+			text-transform: uppercase;
 		}
 
-		/* ===== TOTAL ===== */
-		.tbl-total {
-			width: 100%;
-			border-collapse: collapse;
-			background: #f7f7f5;
-		}
-
-		.tbl-total td {
-			padding: 5pt 10pt;
+		.total-row > td {
+			padding: 5pt 9pt;
 			font-size: 7pt;
 			font-weight: 700;
+			background: #f1f5f9;
+			border-bottom: 0.8pt solid #cbd5e1;
 		}
 
-		.total-amt {
-			text-align: right;
+		.footer-row > td {
+			padding: 7pt 10pt;
+			vertical-align: middle;
 		}
 
-		.total-cur {
-			color: #666;
-			width: 8%;
-		}
-
-		/* ===== FOOTER ===== */
-		.tbl-bank {
-			width: 100%;
-			border-collapse: collapse;
-		}
-
-		.tbl-bank td {
-			padding: 1.5pt 2pt;
+		.bank-tbl td {
+			padding: 1.4pt 1.5pt;
 			font-size: 6.5pt;
-			font-style: italic;
 		}
 
-		.bank-label {
-			color: #888;
+		.bank-lbl {
+			color: #64748b;
+			width: 62pt;
 			white-space: nowrap;
 		}
 
-		.bank-sep {
-			color: #888;
-			width: 6pt;
-		}
-
 		.bank-val {
-			font-weight: 500;
-			padding-left: 4pt;
+			color: #0f172a;
+			font-weight: 700;
 		}
 
-		.thp-label {
-			font-size: 5.5pt;
+		.thp-box {
+			background: #1e256e;
+			border-left: 3.5pt solid #38bdf8;
+			padding: 6.5pt 10pt;
+			color: #ffffff;
+		}
+
+		.thp-lbl {
+			font-size: 5.8pt;
 			font-weight: 700;
-			letter-spacing: 2pt;
-			color: #888;
+			letter-spacing: 1.2pt;
+			color: #93c5fd;
 			text-transform: uppercase;
-			margin-bottom: 3pt;
 		}
 
-		.thp-amount {
-			font-size: 14pt;
+		.thp-val {
+			font-size: 13pt;
 			font-weight: 700;
-			letter-spacing: -0.5pt;
-			border-bottom: 1.5pt solid #1a1a1a;
-			padding-bottom: 2pt;
-			margin-bottom: 1pt;
+			margin-top: 2pt;
+			letter-spacing: -0.2pt;
 		}
 
 		.thp-rp {
 			font-size: 8pt;
-			font-weight: 400;
-			color: #555;
+			font-weight: 600;
+			color: #bae6fd;
 			margin-right: 3pt;
 		}
 
-		/* ===== BENEFIT ===== */
-		.tbl-benefit {
-			width: 100%;
-			border: 1pt solid #1a1a1a;
-			border-collapse: collapse;
-			margin-top: 6pt;
-		}
-
-		.benefit-header td {
-			font-size: 5pt;
-			font-weight: 700;
-			letter-spacing: 2.5pt;
-			color: #555;
-			text-align: center;
-			padding: 4pt 0;
-			border-bottom: 1pt solid #1a1a1a;
-			background: #f7f7f5;
-		}
-
-		.tbl-benefit td {
-			padding: 2pt 10pt;
-			font-size: 6pt;
-		}
-
-		.benefit-note td {
-			font-size: 5pt;
-			color: #888;
-			font-style: italic;
-			padding: 4pt 10pt;
-			border-top: 1pt solid #eee;
-		}
-
-		/* ===== HELPERS ===== */
-		.br {
-			border-right: 1pt solid #1a1a1a;
-		}
-
-		.bb {
-			border-bottom: 1pt solid #1a1a1a;
-		}
-
-		.tr {
-			text-align: right;
-		}
-
-		/* ===== DISCLAIMER ===== */
 		.disclaimer {
-			font-size: 5.5pt;
+			margin-top: 6pt;
+			font-size: 5.4pt;
+			color: #64748b;
 			font-style: italic;
-			font-weight: 600;
+			line-height: 1.35;
 			text-align: justify;
-			margin-top: 5pt;
-			line-height: 1.4;
-			color: #555;
 		}
 	</style>
 </head>
 
 <body>
-
 	@php
-		$logoPath = public_path('hompimplay_icon.png');
+		$logoPath = file_exists(public_path('hompimplay_icon2.png'))
+			? public_path('hompimplay_icon2.png')
+			: public_path('hompimplay_icon.png');
 		$logoBase64 = file_exists($logoPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoPath)) : null;
 	@endphp
 
-	@php
-		$itemMap = $payroll->formatted_items->keyBy(function ($item) {
-		    return $item->component->nama ?? $item->nama_item;
-		});
-	@endphp
-
-	{{-- ===== WATERMARK OVERLAY ===== --}}
 	@if ($logoBase64)
-		<div
-			style="
-        position: fixed;
-        top: 0; left: 0;
-        width: 100%; height: 100%;
-        z-index: 0;
-        pointer-events: none;
-        background-image: url('{{ $logoBase64 }}');
-        background-repeat: repeat;
-        background-size: 80px auto;
-        background-position: 10px 10px;
-        opacity: 0.03;
-        /* transform: rotate(-25deg); */
-        transform-origin: center;
-    ">
-		</div>
+		<img src="{{ $logoBase64 }}" class="watermark" alt="">
 	@endif
 
-	<div style="position: relative; z-index: 1;">
-
-		<table class="slip-card">
+	<div class="slip-wrapper">
+		<div class="card">
+			{{-- ===== RAINBOW ACCENT BAR ===== --}}
+			<table>
+				<tr class="rainbow-bar">
+					<td style="background:#ef4444; width:16.66%;"></td>
+					<td style="background:#f59e0b; width:16.66%;"></td>
+					<td style="background:#38bdf8; width:16.66%;"></td>
+					<td style="background:#ec4899; width:16.66%;"></td>
+					<td style="background:#84cc16; width:16.66%;"></td>
+					<td style="background:#a855f7; width:16.7%;"></td>
+				</tr>
+			</table>
 
 			{{-- ===== HEADER ===== --}}
-			<tr>
-				<td colspan="2" class="header-company">
-					CV. 3 DETIK
-				</td>
-				{{-- <td width="38%" class="header-company">
-                CV. 3 DETIK
-            </td> --}}
-				{{-- <td width="62%" class="header-logo">
-                <img src="{{ public_path('hompimplay_icon.png') }}" style="max-height: 20pt;">
-            </td> --}}
-			</tr>
+			<table>
+				<tr class="header-row">
+					<td style="width: 62%;">
+						<table>
+							<tr>
+								@if ($logoBase64)
+									<td style="width: 58pt; padding: 0; border: 0; vertical-align: middle;">
+										<img src="{{ $logoBase64 }}" style="height: 27pt; display: block;" alt="HomPimPlay">
+									</td>
+								@endif
+								<td style="padding: 0 0 0 {{ $logoBase64 ? '8pt' : '0' }}; border: 0; vertical-align: middle;">
+									<div class="brand-title">SLIP GAJI KARYAWAN</div>
+									<div class="brand-sub">CV. 3 DETIK &bull; HomPimPlay</div>
+								</td>
+							</tr>
+						</table>
+					</td>
+					<td style="width: 38%; text-align: right;">
+						<div class="period-pill">
+							{{ \Carbon\Carbon::parse($payroll->periode_start)->translatedFormat('d F') }}
+							&mdash;
+							{{ \Carbon\Carbon::parse($payroll->periode_end)->translatedFormat('d F Y') }}
+						</div>
+						<div class="conf-tag">Dokumen Rahasia</div>
+					</td>
+				</tr>
+			</table>
 
-			{{-- ===== INFO KARYAWAN + ABSENSI ===== --}}
-			<tr>
-				<td class="br bb" style="padding: 8pt 10pt; vertical-align: top;">
-					<table class="tbl-info">
-						<tr>
-							<td class="info-label">NIK</td>
-							<td class="info-sep">:</td>
-							<td class="info-val">{{ $payroll->karyawan->nik ?? '-' }}</td>
-						</tr>
-						<tr>
-							<td class="info-label">Nama</td>
-							<td class="info-sep">:</td>
-							<td class="info-val">{{ $payroll->karyawan->nama_karyawan ?? '-' }}</td>
-						</tr>
-						<tr>
-							<td class="info-label">Jabatan</td>
-							<td class="info-sep">:</td>
-							<td class="info-val">{{ $payroll->karyawan->jabatan ?? '-' }}</td>
-						</tr>
-						<tr>
-							<td class="info-label">Departemen</td>
-							<td class="info-sep">:</td>
-							<td class="info-val">{{ $payroll->karyawan->departement ?? '-' }}</td>
-						</tr>
-						<tr>
-							<td class="info-label">Unit</td>
-							<td class="info-sep">:</td>
-							<td class="info-val">{{ $payroll->karyawan->unit ?? '-' }}</td>
-						</tr>
-					</table>
-				</td>
-				<td class="bb" style="padding: 8pt 10pt; vertical-align: top;">
-					<div class="periode-tag">
-						{{ \Carbon\Carbon::parse($payroll->periode_start)->translatedFormat('d F') }}
-						&mdash;
-						{{ \Carbon\Carbon::parse($payroll->periode_end)->translatedFormat('d F Y') }}
-					</div>
-					<table class="tbl-absen">
-						<tr>
-							<td>
-								<span class="absen-label">Kehadiran</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->hadir }} Hari</span>
-							</td>
-							<td>
-								<span class="absen-label">Libur</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->libur }} Hari</span>
-							</td>
-							<td>
-								<span class="absen-label">PH</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->ph }} Hari</span>
-							</td>
-						</tr>
-						<tr>
-							<td>
-								<span class="absen-label">Izin</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->izin ?? 0 }} Hari</span>
-							</td>
-							<td>
-								<span class="absen-label">Sakit (Surat)</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->sakit_surat ?? 0 }} Hari</span>
-							</td>
-							<td>
-								<span class="absen-label">Sakit (Tanpa Surat)</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->sakit_tanpa_surat ?? 0 }} Hari</span>
-							</td>
-						</tr>
-						<tr>
-							<td>
-								<span class="absen-label">Cuti Tahunan</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->cuti_tahunan ?? 0 }} Hari</span>
-							</td>
-							<td>
-								<span class="absen-label">Cuti Normatif</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->cuti_normatif ?? 0 }} Hari</span>
-							</td>
-							<td>
-								<span class="absen-label">Libur Nasional</span>
-							</td>
-							<td>
-								<span class="absen-val">{{ $payroll->libur_nasional ?? 0 }} Hari</span>
-							</td>
-						</tr>
-					</table>
-				</td>
-			</tr>
+			{{-- ===== INFO KARYAWAN + RINGKASAN KEHADIRAN ===== --}}
+			<table>
+				<tr class="meta-row">
+					<td class="br-soft" style="width: 42%;">
+						<table class="info-tbl">
+							<tr>
+								<td class="info-lbl">NIK</td>
+								<td class="info-sep">:</td>
+								<td class="info-val">{{ $payroll->karyawan->nik ?? '-' }}</td>
+							</tr>
+							<tr>
+								<td class="info-lbl">Nama</td>
+								<td class="info-sep">:</td>
+								<td class="info-val">{{ $payroll->karyawan->nama_karyawan ?? '-' }}</td>
+							</tr>
+							<tr>
+								<td class="info-lbl">Jabatan</td>
+								<td class="info-sep">:</td>
+								<td class="info-val">{{ $payroll->karyawan->jabatan ?? '-' }}</td>
+							</tr>
+							<tr>
+								<td class="info-lbl">Departemen</td>
+								<td class="info-sep">:</td>
+								<td class="info-val">{{ $payroll->karyawan->departement ?? '-' }}</td>
+							</tr>
+							<tr>
+								<td class="info-lbl">Unit</td>
+								<td class="info-sep">:</td>
+								<td class="info-val">{{ $payroll->karyawan->unit ?? '-' }}</td>
+							</tr>
+						</table>
+					</td>
+					<td style="width: 58%;">
+						<div class="absen-title">Ringkasan Kehadiran</div>
+						<table class="absen-tbl">
+							<tr>
+								<td class="absen-lbl">Kehadiran</td>
+								<td class="absen-val">{{ $payroll->hadir ?? 0 }} Hari</td>
+								<td class="absen-lbl">Libur</td>
+								<td class="absen-val">{{ $payroll->libur ?? 0 }} Hari</td>
+								<td class="absen-lbl">PH</td>
+								<td class="absen-val">{{ $payroll->ph ?? 0 }} Hari</td>
+							</tr>
+							<tr>
+								<td class="absen-lbl">Izin</td>
+								<td class="absen-val">{{ $payroll->izin ?? 0 }} Hari</td>
+								<td class="absen-lbl">Sakit (Surat)</td>
+								<td class="absen-val">{{ $payroll->sakit_surat ?? 0 }} Hari</td>
+								<td class="absen-lbl">Sakit (Tanpa Surat)</td>
+								<td class="absen-val">{{ $payroll->sakit_tanpa_surat ?? 0 }} Hari</td>
+							</tr>
+							<tr>
+								<td class="absen-lbl">Cuti Tahunan</td>
+								<td class="absen-val">{{ $payroll->cuti_tahunan ?? 0 }} Hari</td>
+								<td class="absen-lbl">Cuti Normatif</td>
+								<td class="absen-val">{{ $payroll->cuti_normatif ?? 0 }} Hari</td>
+								<td class="absen-lbl">Libur Nasional</td>
+								<td class="absen-val">{{ $payroll->libur_nasional ?? 0 }} Hari</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
 
-			{{-- ===== SECTION HEADER ===== --}}
-			<tr>
-				<td class="br bb section-title">P E N D A P A T A N</td>
-				<td class="bb section-title">P O T O N G A N</td>
-			</tr>
-
-			{{-- ===== LINE ITEMS ===== --}}
-			<tr>
-				<td class="br bb" style="vertical-align: top; padding: 2pt 0;">
-					<table class="tbl-item">
-						<tr>
-							<td class="item-name">Gaji Pokok</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Gaji Pokok')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Tunjangan Jabatan</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Tunjangan Jabatan')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Tunjangan Tidak Tetap</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Tunjangan Tidak Tetap')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Lembur</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Lembur')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Kekurangan Bulan Sebelumnya</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Kekurangan Bulan Sebelumnya')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Lain-lain</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Lain-lain')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">PPh 21</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('PPh 21', 'earning')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-					</table>
-				</td>
-				<td class="bb" style="vertical-align: top; padding: 4pt 0;">
-					<table class="tbl-item">
-						<tr>
-							<td class="item-name">Potongan Sakit Tanpa Surat</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Potongan Sakit Tanpa Surat', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Potongan Izin</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Potongan Izin', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Potongan Kasbon</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Potongan Kasbon', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Potongan Lain-lain</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Potongan Lain-lain', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Potongan Denda Kehilangan Aset</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Potongan Denda Kehilangan Aset', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">Kelebihan Gaji</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('Kelebihan Gaji', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-						<tr>
-							<td class="item-name">PPh 21</td>
-							<td class="item-cur">Rp</td>
-							<td class="item-amt">
-								{{ ($item = $payroll->getItemByComponentName('PPh 21', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}
-							</td>
-						</tr>
-					</table>
-				</td>
-			</tr>
-
-			{{-- ===== SUDAH DIBAYARKAN ===== --}}
-			@if ($payroll->formatted_items->where('type', 'sudah_dibayarkan')->isNotEmpty() || (isset($payroll->thr) && $payroll->thr > 0))
+			{{-- ===== PENDAPATAN & POTONGAN ===== --}}
+			<table>
 				<tr>
-					<td class="br bb" style="vertical-align: top; padding: 0;">
-						<div class="paid-title">S u d a h &nbsp; D i b a y a r k a n</div>
-						<table class="tbl-item" style="margin-top: 2pt;">
-							@foreach ($payroll->formatted_items->where('type', 'sudah_dibayarkan') as $item)
-								<tr>
-									<td class="item-name">{{ $item->component->nama }}</td>
-									<td class="item-cur">Rp</td>
-									<td class="item-amt">{{ number_format($item->amount, 0, ',', '.') }}</td>
-								</tr>
-							@endforeach
-							@if ($payroll->formatted_items->where('type', 'sudah_dibayarkan')->isEmpty())
-								@if (isset($payroll->thr) && $payroll->thr > 0)
+					<td class="sec-earn" style="width: 50%;">PENDAPATAN</td>
+					<td class="sec-ded" style="width: 50%;">POTONGAN</td>
+				</tr>
+				<tr class="items-wrap">
+					<td class="br">
+						<table class="item-tbl">
+							<tr>
+								<td class="item-name">Gaji Pokok</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Gaji Pokok')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Tunjangan Jabatan</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Tunjangan Jabatan')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Tunjangan Tidak Tetap</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Tunjangan Tidak Tetap')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">
+									Lembur
+									@if (!empty($overtimeLabel))
+										<span class="ot-badge">{{ $overtimeLabel }}</span>
+									@endif
+								</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Lembur')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Kekurangan Bulan Sebelumnya</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Kekurangan Bulan Sebelumnya')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Lain-lain</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Lain-lain')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">PPh 21</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('PPh 21', 'earning')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+						</table>
+					</td>
+					<td>
+						<table class="item-tbl">
+							<tr>
+								<td class="item-name">Potongan Sakit Tanpa Surat</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Potongan Sakit Tanpa Surat', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Potongan Izin</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Potongan Izin', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Potongan Kasbon</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Potongan Kasbon', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Potongan Lain-lain</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Potongan Lain-lain', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Potongan Denda Kehilangan Aset</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Potongan Denda Kehilangan Aset', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">Kelebihan Gaji</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('Kelebihan Gaji', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+							<tr>
+								<td class="item-name">PPh 21</td>
+								<td class="item-cur">Rp</td>
+								<td class="item-amt">{{ ($item = $payroll->getItemByComponentName('PPh 21', 'deduction')) ? number_format($item->amount, 0, ',', '.') : '-' }}</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+
+				{{-- ===== SUDAH DIBAYARKAN ===== --}}
+				@if ($payroll->formatted_items->where('type', 'sudah_dibayarkan')->isNotEmpty() || (isset($payroll->thr) && $payroll->thr > 0))
+					<tr>
+						<td class="br" style="vertical-align: top; padding: 0; border-bottom: 0.8pt solid #e2e8f0;">
+							<div class="paid-title">Sudah Dibayarkan</div>
+							<table class="item-tbl" style="margin: 2pt 0;">
+								@foreach ($payroll->formatted_items->where('type', 'sudah_dibayarkan') as $item)
+									<tr>
+										<td class="item-name">{{ $item->component->nama ?? $item->nama_item }}</td>
+										<td class="item-cur">Rp</td>
+										<td class="item-amt">{{ number_format($item->amount, 0, ',', '.') }}</td>
+									</tr>
+								@endforeach
+								@if ($payroll->formatted_items->where('type', 'sudah_dibayarkan')->isEmpty() && isset($payroll->thr) && $payroll->thr > 0)
 									<tr>
 										<td class="item-name">THR</td>
 										<td class="item-cur">Rp</td>
 										<td class="item-amt">{{ number_format($payroll->thr, 0, ',', '.') }}</td>
 									</tr>
-								@else
-									<tr>
-										<td colspan="3" style="padding: 4pt 10pt; color: #bbb; font-style: italic; font-size: 6.5pt;">&mdash;
-										</td>
-									</tr>
 								@endif
-							@endif
+							</table>
+						</td>
+						<td style="border-bottom: 0.8pt solid #e2e8f0;"></td>
+					</tr>
+				@endif
+
+				{{-- ===== TOTALS ===== --}}
+				<tr class="total-row">
+					<td class="br">
+						<table>
+							<tr>
+								<td style="padding:0; width:62%;">Total Pendapatan</td>
+								<td style="padding:0; width:8%; text-align:right; color:#64748b;">Rp</td>
+								<td style="padding:0; width:30%; text-align:right; color:#1d4ed8;">{{ number_format($payroll->total_pendapatan, 0, ',', '.') }}</td>
+							</tr>
 						</table>
 					</td>
-					<td class="bb"></td>
+					<td>
+						<table>
+							<tr>
+								<td style="padding:0; width:62%;">Total Potongan</td>
+								<td style="padding:0; width:8%; text-align:right; color:#64748b;">Rp</td>
+								<td style="padding:0; width:30%; text-align:right; color:#be123c;">{{ $payroll->total_potongan > 0 ? number_format($payroll->total_potongan, 0, ',', '.') : '-' }}</td>
+							</tr>
+						</table>
+					</td>
 				</tr>
-			@endif
 
-			{{-- ===== TOTALS ===== --}}
-			<tr>
-				<td class="br bb" style="padding: 0; vertical-align: top;">
-					<table class="tbl-total">
-						<tr>
-							<td style="width: 60%;">Total Pendapatan</td>
-							<td class="total-cur">Rp</td>
-							<td class="total-amt">{{ number_format($payroll->total_pendapatan, 0, ',', '.') }}</td>
-						</tr>
-					</table>
-				</td>
-				<td class="bb" style="padding: 0; vertical-align: top;">
-					<table class="tbl-total">
-						<tr>
-							<td style="width: 60%;">Total Potongan</td>
-							<td class="total-cur">Rp</td>
-							<td class="total-amt">
-								{{ $payroll->total_potongan > 0 ? number_format($payroll->total_potongan, 0, ',', '.') : '—' }}
-							</td>
-						</tr>
-					</table>
-				</td>
-			</tr>
-
-			{{-- ===== FOOTER ===== --}}
-			<tr>
-				<td class="br" style="padding: 8pt 10pt; vertical-align: middle;">
-					<table class="tbl-bank">
-						<tr>
-							<td class="bank-label">Nama Rekening</td>
-							<td class="bank-sep">:</td>
-							<td class="bank-val">{{ $payroll->karyawan->nama_karyawan ?? '-' }}</td>
-						</tr>
-						<tr>
-							<td class="bank-label">Employee Bank</td>
-							<td class="bank-sep">:</td>
-							<td class="bank-val">{{ $payroll->karyawan->bank ?? '-' }}</td>
-						</tr>
-						<tr>
-							<td class="bank-label">Account No</td>
-							<td class="bank-sep">:</td>
-							<td class="bank-val">{{ $payroll->karyawan->no_rekening ?? '-' }}</td>
-						</tr>
-					</table>
-				</td>
-				<td style="padding: 8pt 10pt; vertical-align: middle;">
-					<div class="thp-label">Total Dibayarkan</div>
-					<div class="thp-amount">
-						<span class="thp-rp">Rp</span>{{ number_format($payroll->total_dibayarkan, 0, ',', '.') }}
-					</div>
-					<div style="border-top: 0.5pt solid #ccc; margin-top: 1pt;"></div>
-				</td>
-			</tr>
-
-		</table>
+				{{-- ===== FOOTER ===== --}}
+				<tr class="footer-row">
+					<td class="br-soft">
+						<table class="bank-tbl">
+							<tr>
+								<td class="bank-lbl">Nama Rekening</td>
+								<td style="width:6pt; color:#94a3b8;">:</td>
+								<td class="bank-val">{{ $payroll->karyawan->nama_karyawan ?? '-' }}</td>
+							</tr>
+							<tr>
+								<td class="bank-lbl">Bank</td>
+								<td style="width:6pt; color:#94a3b8;">:</td>
+								<td class="bank-val">{{ $payroll->karyawan->bank ?? '-' }}</td>
+							</tr>
+							<tr>
+								<td class="bank-lbl">No. Rekening</td>
+								<td style="width:6pt; color:#94a3b8;">:</td>
+								<td class="bank-val">{{ $payroll->karyawan->no_rekening ?? '-' }}</td>
+							</tr>
+						</table>
+					</td>
+					<td>
+						<div class="thp-box">
+							<div class="thp-lbl">Total Dibayarkan (Take Home Pay)</div>
+							<div class="thp-val"><span class="thp-rp">Rp</span>{{ number_format($payroll->total_dibayarkan, 0, ',', '.') }}</div>
+						</div>
+					</td>
+				</tr>
+			</table>
+		</div>
 
 		<div class="disclaimer">
 			HARAP DIPERHATIKAN, ISI PERNYATAAN INI ADALAH RAHASIA KECUALI ANDA DIMINTA UNTUK MENGUNGKAPKANNYA UNTUK
 			KEPERLUAN PAJAK, HUKUM, ATAU KEPENTINGAN PEMERINTAH. SETIAP PELANGGARAN ATAS KEWAJIBAN MENJAGA KERAHASIAAN
 			INI AKAN DIKENAKAN SANKSI, YANG MUNGKIN BERUPA TINDAKAN KEDISIPLINAN.
 		</div>
-
-	</div> {{-- end z-index wrapper --}}
-
+	</div>
 </body>
 
 </html>

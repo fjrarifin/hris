@@ -190,7 +190,8 @@ class PayrollController extends Controller
             $view = 'hr.payroll.pdf_bpjs';
         }
 
-        $pdf = Pdf::loadView($view, compact('payroll'))
+        $overtimeLabel = app(\App\Services\PayrollPdfService::class)->overtimeLabel($payroll);
+        $pdf = Pdf::loadView($view, compact('payroll', 'overtimeLabel'))
             ->setPaper('a5', 'landscape');
 
         // Render agar canvas/DOM siap
