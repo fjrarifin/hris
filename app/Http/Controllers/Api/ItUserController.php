@@ -82,8 +82,14 @@ class ItUserController extends Controller
         unset($validated['menu_ids']);
 
         $user = DB::transaction(function () use ($validated, $menuIds): User {
+            $defaultRoleId = \App\Models\Role::query()
+                ->where('level', (int) $validated['level'])
+                ->where('is_system', true)
+                ->value('id');
+
             $user = User::query()->create([
                 ...$validated,
+                'role_id' => $defaultRoleId,
                 'password' => Hash::make(self::DEFAULT_PASSWORD),
                 'must_change_password' => true,
                 'password_changed_at' => null,
@@ -123,6 +129,16 @@ class ItUserController extends Controller
         ]);
 
         DB::transaction(function () use ($user, $validated): void {
+            if ((int) $user->level !== (int) $validated['level']) {
+                $defaultRoleId = \App\Models\Role::query()
+                    ->where('level', (int) $validated['level'])
+                    ->where('is_system', true)
+                    ->value('id');
+                if ($defaultRoleId) {
+                    $validated['role_id'] = $defaultRoleId;
+                }
+            }
+
             $user->forceFill($validated)->save();
 
             if (! $user->is_active) {

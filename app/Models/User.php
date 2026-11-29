@@ -34,6 +34,7 @@ class User extends Authenticatable
         'online_city',
         'online_location_updated_at',
         'level',
+        'role_id',
         'is_active',
         'allow_mobile_attendance',
         'allow_work_order',

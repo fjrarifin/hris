@@ -25,4 +25,10 @@ class FrontendMenu extends Model
     {
         return $this->hasMany(FrontendMenuUserAccess::class);
     }
+
+    public function roles()
+    {
+        return $this->belongsToMany(Role::class, 'frontend_menu_role_access')
+            ->withTimestamps();
+    }
 }

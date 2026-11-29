@@ -20,6 +20,7 @@ use App\Models\Karyawan;
 use App\Models\LeaveAccrual;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
+use App\Models\Payroll;
 use App\Models\PublicHoliday;
 use App\Models\PublicHolidayRequest;
 use App\Models\User;
@@ -35,6 +36,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -95,8 +97,108 @@ class StaffPortalController extends Controller
             ],
             'subordinates_today' => $this->subordinatesToday($user, $today),
             'weekly_attendance' => $this->weeklyAttendance($employee, $today),
+            'monthly_insights' => $this->monthlyInsights($user, $employee, $periodStart, $periodEnd, $attendanceDays),
             'pending_subordinate_approvals' => $hasSubordinates ? $this->pendingApprovalsFor($user) : collect(),
         ]);
+    }
+
+    private function monthlyInsights(User $user, Karyawan $employee, Carbon $periodStart, Carbon $periodEnd, int $attendanceDays): array
+    {
+        $approvedOvertimeMinutes = 0;
+        $approvedOvertimeCount = 0;
+        $pendingOvertimeCount = 0;
+
+        if (Schema::hasTable('overtime_requests')) {
+            $overtimes = OvertimeRequest::query()
+                ->where('user_id', $user->id)
+                ->whereBetween('date', [$periodStart->toDateString(), $periodEnd->toDateString()])
+                ->get(['start_time', 'end_time', 'status']);
+
+            foreach ($overtimes as $overtime) {
+                $status = strtolower((string) $overtime->status);
+                if (in_array($status, ['approved', 'approved_hr'], true)) {
+                    $approvedOvertimeCount++;
+                    if ($overtime->start_time && $overtime->end_time) {
+                        try {
+                            $start = Carbon::parse($overtime->start_time);
+                            $end = Carbon::parse($overtime->end_time);
+                            if ($end->lessThan($start)) {
+                                $end->addDay();
+                            }
+                            $approvedOvertimeMinutes += max(0, (int) $start->diffInMinutes($end));
+                        } catch (Throwable) {
+                            // Ignore malformed time values.
+                        }
+                    }
+                } elseif (str_contains($status, 'pending')) {
+                    $pendingOvertimeCount++;
+                }
+            }
+        }
+
+        $approvedLeaveCount = 0;
+        $pendingLeaveCount = 0;
+        if (Schema::hasTable('leave_requests')) {
+            $approvedLeaveCount = LeaveRequest::query()
+                ->where('user_id', $user->id)
+                ->whereIn('status', ['approved', 'approved_hr'])
+                ->whereDate('start_date', '<=', $periodEnd)
+                ->whereDate('end_date', '>=', $periodStart)
+                ->count();
+
+            $pendingLeaveCount = LeaveRequest::query()
+                ->where('user_id', $user->id)
+                ->where('status', 'like', 'pending%')
+                ->count();
+        }
+
+        $approvedPermissionCount = 0;
+        $pendingPermissionCount = 0;
+        if (Schema::hasTable('employee_permissions')) {
+            $approvedPermissionCount = EmployeePermission::query()
+                ->where('user_id', $user->id)
+                ->whereIn('status', ['approved', 'approved_hr'])
+                ->whereDate('date', '>=', $periodStart)
+                ->whereDate('date', '<=', $periodEnd)
+                ->count();
+
+            $pendingPermissionCount = EmployeePermission::query()
+                ->where('user_id', $user->id)
+                ->where('status', 'like', 'pending%')
+                ->count();
+        }
+
+        $latestPayslip = null;
+        if (Schema::hasTable('payrolls')) {
+            $payroll = Payroll::query()
+                ->where('karyawan_nik', $employee->nik)
+                ->where('is_locked', true)
+                ->where('approval_status', 'sent')
+                ->orderByDesc('periode_start')
+                ->orderByDesc('id')
+                ->first(['id', 'periode_start', 'periode_end']);
+
+            if ($payroll) {
+                $latestPayslip = [
+                    'id' => $payroll->id,
+                    'period_label' => $payroll->periode_start?->translatedFormat('F Y') ?? '-',
+                    'periode_start' => $payroll->periode_start?->toDateString(),
+                    'periode_end' => $payroll->periode_end?->toDateString(),
+                ];
+            }
+        }
+
+        return [
+            'period_start' => $periodStart->toDateString(),
+            'period_end' => $periodEnd->toDateString(),
+            'attendance_days' => $attendanceDays,
+            'approved_overtime_hours' => round($approvedOvertimeMinutes / 60, 1),
+            'approved_overtime_count' => $approvedOvertimeCount,
+            'approved_leave_count' => $approvedLeaveCount,
+            'approved_permission_count' => $approvedPermissionCount,
+            'pending_requests_count' => $pendingOvertimeCount + $pendingLeaveCount + $pendingPermissionCount,
+            'latest_payslip' => $latestPayslip,
+        ];
     }
 
     public function profile(Request $request): JsonResponse

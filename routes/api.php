@@ -41,6 +41,10 @@ use App\Http\Controllers\Api\MobileAppReleaseController;
 use App\Http\Controllers\Api\NavigationController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\NovaChatController;
+use App\Http\Controllers\Api\StaffCareerController;
+use App\Http\Controllers\Api\StaffLetterController;
+use App\Http\Controllers\Api\StaffOvertimeHistoryController;
+use App\Http\Controllers\Api\StaffPayslipController;
 use App\Http\Controllers\Api\StaffPerformanceReviewController;
 use App\Http\Controllers\Api\StaffPortalController;
 use App\Http\Controllers\Api\StaffRecruitmentRequestController;
@@ -149,6 +153,11 @@ Route::get('/event-absen/photos/{filename}', [EventAbsenController::class, 'phot
     ->withoutMiddleware(['auth'])
     ->name('event-absen.photo');
 
+Route::get('/public/verify-letter/{code}', [StaffLetterController::class, 'verifyPublic'])
+    ->where('code', '[A-Za-z0-9_-]+')
+    ->middleware('throttle:20,1')
+    ->withoutMiddleware(['auth']);
+
 // Public QR Holding Gate Endpoints
 Route::post('/public/qr-holding/validate-and-generate', [PublicQrHoldingController::class, 'validateAndGenerate'])
     ->middleware('throttle:60,1')
@@ -237,6 +246,10 @@ Route::middleware('auth:sanctum')->group(function () {
         });
         Route::prefix('navigation/access')->middleware('level:0')->group(function () {
             Route::get('/', [NavigationController::class, 'access']);
+            Route::post('/roles', [NavigationController::class, 'saveRole']);
+            Route::delete('/roles/{role}', [NavigationController::class, 'deleteRole']);
+            Route::put('/users/{user}/role', [NavigationController::class, 'assignUserRole']);
+            Route::post('/users/bulk-role', [NavigationController::class, 'bulkAssignUserRole']);
             Route::put('/{frontendMenu}', [NavigationController::class, 'update']);
             Route::put('/{frontendMenu}/users/{user}', [NavigationController::class, 'updateUserAccess']);
         });
@@ -628,6 +641,39 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::middleware('frontend.menu:staff-contracts')->group(function () {
                 Route::get('/contracts', [StaffPortalController::class, 'contracts']);
                 Route::get('/contracts/{contractId}/pdf-preview', [StaffPortalController::class, 'previewContractPdf']);
+            });
+
+            Route::prefix('payslips')->middleware('frontend.menu:staff-payslips')->group(function () {
+                Route::post('/verify', [StaffPayslipController::class, 'verify'])
+                    ->middleware('throttle:5,1,payslip-verify');
+                Route::post('/verify-otp', [StaffPayslipController::class, 'verifyOtp'])
+                    ->middleware('throttle:10,1,payslip-otp');
+                Route::post('/lock', [StaffPayslipController::class, 'lock']);
+                Route::get('/', [StaffPayslipController::class, 'index']);
+                Route::get('/{payrollId}', [StaffPayslipController::class, 'show'])->whereNumber('payrollId');
+                Route::get('/{payrollId}/pdf', [StaffPayslipController::class, 'downloadPdf'])
+                    ->whereNumber('payrollId')
+                    ->middleware('throttle:15,1,payslip-pdf');
+                Route::post('/{payrollId}/inquiries', [StaffPayslipController::class, 'storeInquiry'])
+                    ->whereNumber('payrollId')
+                    ->middleware('throttle:5,1,payslip-inquiry');
+            });
+
+            Route::middleware('frontend.menu:staff-career')->group(function () {
+                Route::get('/career', [StaffCareerController::class, 'index']);
+            });
+
+            Route::prefix('letters')->middleware('frontend.menu:staff-letters')->group(function () {
+                Route::get('/', [StaffLetterController::class, 'index']);
+                Route::post('/', [StaffLetterController::class, 'store'])
+                    ->middleware('throttle:5,1,staff-letter-create');
+                Route::get('/{letterId}/pdf', [StaffLetterController::class, 'downloadPdf'])
+                    ->whereNumber('letterId')
+                    ->middleware('throttle:15,1,staff-letter-pdf');
+            });
+
+            Route::middleware('frontend.menu:staff-overtime-history')->group(function () {
+                Route::get('/overtime-history', [StaffOvertimeHistoryController::class, 'index']);
             });
 
             Route::middleware('frontend.menu:staff-attendance')->group(function () {

@@ -3,20 +3,34 @@
 namespace App\Support;
 
 use App\Models\FrontendMenu;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class FrontendNavigation
 {
+    public const SYSTEM_ROLE_SLUGS = [
+        0 => 'it_admin',
+        1 => 'admin',
+        2 => 'hrd',
+        3 => 'karyawan',
+    ];
+
+    public const LOCKED_ADMIN_MENUS = ['role-master', 'menu-access'];
+
     public function menusFor(User $user): Collection
     {
+        $roleMenuIds = $this->allowedMenuIdsForUserRole($user);
+
         $menus = FrontendMenu::query()
             ->when((int) $user->level !== 0, fn ($query) => $query
                 ->where(fn ($inner) => $inner->where('is_active', true)->orWhere('key', 'dashboard')))
             ->with(['userAccess' => fn ($query) => $query->where('user_id', $user->id)])
             ->orderBy('sort_order')
             ->get()
-            ->filter(fn (FrontendMenu $menu) => $this->isAllowed($user, $menu))
+            ->filter(fn (FrontendMenu $menu) => $this->isAllowed($user, $menu, $roleMenuIds))
             ->map(fn (FrontendMenu $menu) => $this->serializeMenu($menu, $user))
             ->values();
 
@@ -37,32 +51,51 @@ class FrontendNavigation
 
     private function groupItMenus(Collection $menus): Collection
     {
-        $itKeys = ['it-event-absen', 'it-visitors', 'it-fingerspot', 'it-users', 'it-push-notifications', 'it-active-sessions', 'it-neo-knowledge', 'menu-access', 'audit-logs'];
-        $itChildren = $menus->whereIn('key', $itKeys)->values()->all();
-        $itAnchor = $itChildren[0]['key'] ?? null;
+        $itAccessKeys = ['role-master', 'menu-access', 'user-management', 'it-active-sessions', 'audit-logs'];
+        $itSystemKeys = ['it-fingerspot', 'it-service-toggles', 'it-push-notifications', 'it-neo-knowledge'];
+        $itOpsKeys = ['it-event-absen', 'it-visitors'];
 
-        $menus = $menus->flatMap(function (array $menu) use ($itKeys, $itChildren, $itAnchor): array {
-            if ($menu['key'] === $itAnchor && $itChildren) {
-                return [[
-                    'key' => 'it-admin',
-                    'label' => 'IT Admin',
-                    'icon' => 'i-lucide-settings',
-                    'children' => $itChildren,
-                ]];
-            }
+        $allItKeys = array_merge($itAccessKeys, $itSystemKeys, $itOpsKeys);
 
-            if (in_array($menu['key'], $itKeys, true)) {
-                return [];
-            }
-
-            return [$menu];
-        })->values();
-
-        return $this->groupHrMenus(
-            $menus
-                ->reject(fn (array $menu) => $this->isStaffMenuKey($menu['key']))
+        $buildGroup = function (string $key, string $label, string $icon, array $orderedKeys) use ($menus): ?array {
+            $children = $menus
+                ->whereIn('key', $orderedKeys)
+                ->sortBy(fn (array $menu) => array_search($menu['key'], $orderedKeys, true))
                 ->values()
-        );
+                ->all();
+
+            if ($children === []) {
+                return null;
+            }
+
+            return [
+                'key' => $key,
+                'label' => $label,
+                'icon' => $icon,
+                'children' => $children,
+            ];
+        };
+
+        $itGroups = collect([
+            $buildGroup('it-access', 'Akses & Pengguna', 'i-lucide-shield-check', $itAccessKeys),
+            $buildGroup('it-system', 'Sistem & Integrasi', 'i-lucide-server', $itSystemKeys),
+            $buildGroup('it-operations', 'Operasional & Event', 'i-lucide-qr-code', $itOpsKeys),
+        ])->filter()->values();
+
+        $dashboard = $menus->first(fn (array $menu) => $menu['key'] === 'dashboard');
+
+        $remaining = $menus
+            ->reject(fn (array $menu) => $menu['key'] === 'dashboard'
+                || in_array($menu['key'], $allItKeys, true)
+                || $this->isStaffMenuKey($menu['key']))
+            ->values();
+
+        $groupedRemaining = $this->groupHrMenus($remaining);
+
+        return collect($dashboard ? [$dashboard] : [])
+            ->concat($itGroups)
+            ->concat($groupedRemaining)
+            ->values();
     }
 
     private function groupHrMenus(Collection $menus): Collection
@@ -285,14 +318,27 @@ class FrontendNavigation
             ->values()
             ->all();
 
+        $overtimeHistoryMenu = $menus->first(fn (array $menu) => $menu['key'] === 'staff-overtime-history');
+        $hasStaffAttendance = $menus->contains(fn (array $menu) => $menu['key'] === 'staff-attendance');
+
         return $menus->flatMap(function (array $menu) use (
             $requestKeys,
             $requestAnchor,
             $requestChildren,
             $supervisorKeys,
             $supervisorAnchor,
-            $supervisorChildren
+            $supervisorChildren,
+            $overtimeHistoryMenu,
+            $hasStaffAttendance
         ): array {
+            if ($menu['key'] === 'staff-overtime-history' && $hasStaffAttendance) {
+                return [];
+            }
+
+            if ($menu['key'] === 'staff-attendance' && $overtimeHistoryMenu) {
+                return [$menu, $overtimeHistoryMenu];
+            }
+
             if ($menu['key'] === $requestAnchor && $requestChildren) {
                 return [[
                     'key' => 'staff-requests',
@@ -341,7 +387,7 @@ class FrontendNavigation
             ->with(['userAccess' => fn ($query) => $query->where('user_id', $user->id)])
             ->first();
 
-        return $menu ? $this->isAllowed($user, $menu) : false;
+        return $menu ? $this->isAllowed($user, $menu, $this->allowedMenuIdsForUserRole($user)) : false;
     }
 
     public function dashboardPath(User $user): string
@@ -356,6 +402,13 @@ class FrontendNavigation
 
     public function levelLabel(User $user): string
     {
+        if ($user->role_id) {
+            $user->loadMissing('role');
+            if ($user->role?->name) {
+                return $user->role->name;
+            }
+        }
+
         return match ((int) $user->level) {
             0 => 'IT Administrator',
             1 => 'Administrator',
@@ -364,7 +417,35 @@ class FrontendNavigation
         };
     }
 
-    private function isAllowed(User $user, FrontendMenu $menu): bool
+    /**
+     * @return array<int, int>|null Null means no assigned role (fallback to allowed_levels).
+     */
+    private function allowedMenuIdsForUserRole(User $user): ?array
+    {
+        if (! $user->role_id || ! Schema::hasTable('frontend_menu_role_access')) {
+            return null;
+        }
+
+        $user->loadMissing('role');
+        if (! $user->role) {
+            return null;
+        }
+
+        if (! $user->role->is_active) {
+            return [];
+        }
+
+        return DB::table('frontend_menu_role_access')
+            ->where('role_id', $user->role->id)
+            ->pluck('frontend_menu_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * @param  array<int, int>|null  $roleMenuIds
+     */
+    private function isAllowed(User $user, FrontendMenu $menu, ?array $roleMenuIds = null): bool
     {
         if ($menu->key === 'dashboard') {
             return true;
@@ -390,6 +471,10 @@ class FrontendNavigation
 
         if ((int) $user->level === 0) {
             return true;
+        }
+
+        if ($roleMenuIds !== null) {
+            return in_array((int) $menu->id, $roleMenuIds, true);
         }
 
         $levels = array_filter(
