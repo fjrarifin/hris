@@ -273,6 +273,27 @@ class HrisWhatsAppAgent
         return Cache::get($this->webUiHistoryKey($user), []);
     }
 
+    public function pushNovaProactiveMessage(User $user, string $message, int $ttlHours = 24): array
+    {
+        $uiHistoryKey = $this->webUiHistoryKey($user);
+        $items = Cache::get($uiHistoryKey, []);
+        $items[] = [
+            'id' => (string) Str::uuid(),
+            'role' => 'nova',
+            'text' => $message,
+            'image_url' => null,
+            'created_at' => now()->toIso8601String(),
+        ];
+
+        if (count($items) > 30) {
+            $items = array_slice($items, -30);
+        }
+
+        Cache::put($uiHistoryKey, $items, now()->addHours($ttlHours));
+
+        return $items;
+    }
+
     public function clearWebChatHistory(User $user): void
     {
         Cache::forget($this->webLlmHistoryKey($user));

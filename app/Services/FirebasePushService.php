@@ -51,6 +51,19 @@ class FirebasePushService
                             'click_action' => 'OPEN_HRIS_NOTIFICATION',
                         ],
                     ],
+                    'webpush' => [
+                        'headers' => [
+                            'Urgency' => 'high',
+                        ],
+                        'notification' => [
+                            'title' => $title,
+                            'body' => $body,
+                            'icon' => '/app-icon.png',
+                        ],
+                        'fcm_options' => [
+                            'link' => (string) ($data['mobile_path'] ?? $data['path'] ?? '/notifications'),
+                        ],
+                    ],
                 ],
             ]
         );
