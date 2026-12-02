@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -355,7 +356,14 @@ class GaWorkOrderProxyController extends Controller
             'index' => $index,
             'division' => (string) $request->query('division', 'MEP'),
         ]);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('GA Work Order attachment proxy failed', [
+                'url' => "{$baseUrl}/api/internal/hris/work-orders/{$id}/attachments/{$type}",
+                'work_order_id' => $id,
+                'type' => $type,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json(['message' => 'Gagal mengambil lampiran dari layanan GA.'], 503);
         }
 
@@ -439,7 +447,14 @@ class GaWorkOrderProxyController extends Controller
                 'DELETE' => $client->delete($baseUrl.$path, $payload),
                 default => $client->post($baseUrl.$path, $payload),
             };
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('GA Work Order proxy request failed', [
+                'method' => strtoupper($method),
+                'url' => $baseUrl.$path,
+                'timeout' => $timeout,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json(['message' => 'Layanan Work Order GA sedang tidak tersedia. Coba kembali beberapa saat lagi.'], 503);
         }
 

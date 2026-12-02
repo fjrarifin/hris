@@ -8,6 +8,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -75,7 +76,13 @@ class PublicGaWorkOrderApprovalController extends Controller
             $response = Http::timeout($timeout)->withHeaders([
                 'X-GA-Service-Secret' => $secret,
             ])->get("{$baseUrl}/api/internal/hris/work-orders/public/{$token}/attachments/{$type}", ['index' => $index]);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('Public GA Work Order attachment proxy failed', [
+                'url' => "{$baseUrl}/api/internal/hris/work-orders/public/[redacted]/attachments/{$type}",
+                'type' => $type,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json(['message' => 'Gagal mengambil lampiran dari layanan GA.'], 503);
         }
 
@@ -115,7 +122,14 @@ class PublicGaWorkOrderApprovalController extends Controller
             $response = strtoupper($method) === 'GET'
                 ? $client->get($baseUrl.$path, $payload)
                 : $client->post($baseUrl.$path, $payload);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            Log::warning('Public GA Work Order proxy request failed', [
+                'method' => strtoupper($method),
+                'url' => $baseUrl.'/api/internal/hris/work-orders/public/[redacted]',
+                'timeout' => $timeout,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json(['message' => 'Layanan Work Order GA sedang tidak tersedia. Coba kembali beberapa saat lagi.'], 503);
         }
 
