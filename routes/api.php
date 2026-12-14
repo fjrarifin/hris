@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\EventAbsenController;
 use App\Http\Controllers\Api\ForgotPasswordController;
 use App\Http\Controllers\Api\GaWorkOrderProxyController;
+use App\Http\Controllers\Api\InternalVillaController;
 use App\Http\Controllers\Api\HrApprovalController;
 use App\Http\Controllers\Api\HrAttendanceController;
 use App\Http\Controllers\Api\HrAttendanceCorrectionController;
@@ -178,6 +179,16 @@ Route::post('/internal/ga/work-orders/notify-rab', [GaWorkOrderProxyController::
 Route::post('/internal/ga/work-orders/resend-approval', [GaWorkOrderProxyController::class, 'resendApproval'])
     ->middleware('throttle:120,1')
     ->withoutMiddleware(['auth']);
+
+// Internal Villa Portal -> HRIS (protected by X-Villa-Service-Secret)
+Route::prefix('internal/villa')
+    ->middleware('throttle:120,1')
+    ->withoutMiddleware(['auth'])
+    ->controller(InternalVillaController::class)
+    ->group(function () {
+        Route::post('/verify-credentials', 'verifyCredentials');
+        Route::get('/employees', 'employees');
+    });
 
 // Public GA Work Order Approval Endpoints (Token-based, accessible without login)
 Route::prefix('public/ga-work-orders')

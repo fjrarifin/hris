@@ -122,6 +122,10 @@ return [
         'timeout' => (int) env('GA_EMS_TIMEOUT', 8),
     ],
 
+    'villa_portal' => [
+        'secret' => env('VILLA_PORTAL_SERVICE_SECRET', ''),
+    ],
+
     'hris_agent' => [
         'enabled' => env('HRIS_AGENT_ENABLED', true),
         'persona_name' => env('HRIS_AGENT_PERSONA_NAME', 'Nova'),
