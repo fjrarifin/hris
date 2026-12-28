@@ -90,15 +90,16 @@ class StaffTeamAttendanceController extends Controller
 
         $statusFilter = $validated['status_filter'] ?? 'all';
         $keyword = strtolower(trim((string) ($validated['q'] ?? '')));
+        $employeesByNik = $employees->keyBy('nik');
 
         $allFlatRecords = collect($report['records'])
-            ->flatMap(function (array $emp) use ($supervisor) {
-                $subordinateKaryawan = Karyawan::where('nik', $emp['nik'])->first();
+            ->flatMap(function (array $emp) use ($supervisor, $employeesByNik) {
+                $subordinateKaryawan = $employeesByNik->get($emp['nik']);
                 $relationship = $subordinateKaryawan?->atasan_langsung_nik === $supervisor->nik
                     ? 'Bawahan Langsung'
                     : 'Bawahan Tidak Langsung';
 
-                return collect($emp['days'])->map(function (array $day) use ($emp, $relationship) {
+                return collect($emp['days'])->values()->map(function (array $day) use ($emp, $relationship) {
                     $statusCode = $day['status'];
                     $statusLabel = match ($statusCode) {
                         'M' => 'Hadir',
@@ -145,9 +146,15 @@ class StaffTeamAttendanceController extends Controller
                         'is_under_daily_target' => $isUnderHours,
                         'correction' => $day['correction'] ?? null,
                     ];
-                });
+                })->values();
             })
-            ->sortByDesc('date')
+            ->sort(function (array $a, array $b): int {
+                $dateCompare = strcmp((string) $b['date'], (string) $a['date']);
+
+                return $dateCompare !== 0
+                    ? $dateCompare
+                    : strcasecmp((string) $a['name'], (string) $b['name']);
+            })
             ->values();
 
         // Hitung Summary Statistik Tim
@@ -251,7 +258,7 @@ class StaffTeamAttendanceController extends Controller
 
         $records = collect($report['records'])
             ->flatMap(function (array $emp) {
-                return collect($emp['days'])->map(function (array $day) use ($emp) {
+                return collect($emp['days'])->values()->map(function (array $day) use ($emp) {
                     return [
                         'date' => $day['date'],
                         'nik' => $emp['nik'],
@@ -276,9 +283,15 @@ class StaffTeamAttendanceController extends Controller
                         'status_code' => $day['status'],
                         'correction' => $day['correction'] ?? null,
                     ];
-                });
+                })->values();
             })
-            ->sortByDesc('date')
+            ->sort(function (array $a, array $b): int {
+                $dateCompare = strcmp((string) $b['date'], (string) $a['date']);
+
+                return $dateCompare !== 0
+                    ? $dateCompare
+                    : strcasecmp((string) $a['name'], (string) $b['name']);
+            })
             ->values();
 
         $filename = 'Rekap_Kehadiran_Tim_'.$start->format('Ymd').'_'.$end->format('Ymd').'.xlsx';

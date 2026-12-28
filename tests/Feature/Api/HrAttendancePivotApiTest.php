@@ -535,6 +535,55 @@ class HrAttendancePivotApiTest extends TestCase
         $this->get('/api/staff/team-attendances/logs/'.$selfieLog->id.'/photo')->assertForbidden();
     }
 
+    public function test_team_attendance_lists_all_subordinates_without_overwriting_duplicate_date_keys(): void
+    {
+        Schema::table('m_karyawan', function (Blueprint $table): void {
+            $table->string('posisi_title')->nullable();
+            $table->string('atasan_langsung_nik')->nullable();
+            $table->string('atasan_tidak_langsung_nik')->nullable();
+            $table->string('status_karyawan')->default('AKTIF');
+        });
+
+        FrontendMenu::query()->create([
+            'key' => 'staff-team-attendances',
+            'label' => 'Kehadiran Tim',
+            'path' => '/staff/team-attendances',
+            'allowed_levels' => '3',
+            'is_active' => true,
+        ]);
+
+        $supervisor = $this->employee('SUP001', 'Amalia', '100', '2024-01-01');
+        $this->employee('EMP101', 'Irgi', '201', '2025-01-01');
+        $this->employee('EMP102', 'Nury', '202', '2025-01-01');
+        $this->employee('EMP103', 'Rosa', '203', '2025-01-01');
+
+        Karyawan::query()
+            ->whereIn('nik', ['EMP101', 'EMP102', 'EMP103'])
+            ->update([
+                'atasan_langsung_nik' => 'SUP001',
+                'status_karyawan' => 'AKTIF',
+            ]);
+
+        Sanctum::actingAs($supervisor);
+
+        $response = $this->getJson('/api/staff/team-attendances?start_date=2026-05-27&end_date=2026-05-28&per_page=15');
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('summary.total_employees', 3)
+            ->assertJsonPath('summary.total_days_tracked', 6)
+            ->assertJsonPath('pagination.total', 6)
+            ->assertJsonCount(6, 'records');
+
+        $namesOnMay28 = collect($response->json('records'))
+            ->where('date', '2026-05-28')
+            ->pluck('name')
+            ->values()
+            ->all();
+
+        $this->assertSame(['Irgi', 'Nury', 'Rosa'], $namesOnMay28);
+    }
+
     private function createTables(): void
     {
         Schema::create('users', function (Blueprint $table): void {
