@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Karyawan;
 use App\Models\KaryawanHolding;
 use App\Models\QrHoldingTransaction;
 use Illuminate\Http\JsonResponse;
@@ -84,5 +85,57 @@ class PublicQrHoldingController extends Controller
             'access_date_code' => $dateCode,
             'generated_at' => now()->toIso8601String(),
         ]);
+    }
+
+    public function employeeByNik(string $nik): JsonResponse
+    {
+        $nikInput = strtoupper(trim($nik));
+        if ($nikInput === '') {
+            return response()->json(['message' => 'NIK tidak boleh kosong.'], 422);
+        }
+
+        $staff = Karyawan::query()
+            ->where(function ($query) use ($nikInput): void {
+                $query->whereRaw('UPPER(TRIM(nik)) = ?', [$nikInput])
+                    ->orWhere('nik', $nikInput);
+            })
+            ->first(['nik', 'nama_karyawan', 'jabatan', 'posisi', 'departement', 'divisi']);
+
+        if ($staff) {
+            return response()->json([
+                'success' => true,
+                'type' => 'STAFF',
+                'karyawan' => [
+                    'nik' => trim((string) $staff->nik),
+                    'nama' => trim((string) $staff->nama_karyawan),
+                    'nama_karyawan' => trim((string) $staff->nama_karyawan),
+                    'jabatan' => $staff->jabatan ?: ($staff->posisi ?: '-'),
+                    'departemen' => $staff->departement ?: ($staff->divisi ?: 'Staff'),
+                ],
+            ]);
+        }
+
+        $holding = KaryawanHolding::query()
+            ->where(function ($query) use ($nikInput): void {
+                $query->whereRaw('UPPER(TRIM(nik)) = ?', [$nikInput])
+                    ->orWhere('nik', $nikInput);
+            })
+            ->where('is_active', true)
+            ->first(['nik', 'nama', 'jabatan', 'departemen', 'perusahaan']);
+
+        if ($holding) {
+            return response()->json([
+                'success' => true,
+                'type' => 'HOLDING',
+                'karyawan' => [
+                    'nik' => trim((string) $holding->nik),
+                    'nama' => trim((string) $holding->nama),
+                    'jabatan' => $holding->jabatan ?: '-',
+                    'departemen' => $holding->departemen ?: ($holding->perusahaan ?: 'Holding'),
+                ],
+            ]);
+        }
+
+        return response()->json(['message' => 'Karyawan tidak ditemukan.'], 404);
     }
 }

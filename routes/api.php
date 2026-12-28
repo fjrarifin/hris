@@ -164,6 +164,12 @@ Route::post('/public/qr-holding/validate-and-generate', [PublicQrHoldingControll
     ->middleware('throttle:60,1')
     ->withoutMiddleware(['auth']);
 
+// Public Employee Lookup by NIK (untuk integrasi scanner wahana seperti Go-Kart)
+Route::get('/public/employee-by-nik/{nik}', [PublicQrHoldingController::class, 'employeeByNik'])
+    ->where('nik', '[A-Za-z0-9._-]+')
+    ->middleware('throttle:60,1')
+    ->withoutMiddleware(['auth']);
+
 // Public Visitor Registration Endpoints
 Route::post('/public/visitor/register', [PublicVisitorController::class, 'register'])
     ->middleware('throttle:60,1')
@@ -598,6 +604,12 @@ Route::middleware('auth:sanctum')->group(function () {
             ->middleware(['level:1,2', 'frontend.menu:attendance']);
         Route::get('/hr/attendance/export', [HrAttendanceController::class, 'export'])
             ->middleware(['level:1,2', 'frontend.menu:attendance']);
+        Route::get('/hr/attendance/logs/{log}/location', [HrAttendanceController::class, 'scanLocationDetail'])
+            ->whereNumber('log')
+            ->middleware('level:1,2');
+        Route::get('/hr/attendance/logs/{log}/photo', [HrAttendanceController::class, 'selfiePhoto'])
+            ->whereNumber('log')
+            ->middleware('level:1,2');
         Route::get('/hr/attendance/minimum-monitoring', [HrAttendanceController::class, 'minimumMonitoring'])
             ->middleware(['level:2', 'frontend.menu:hr-attendance-minimum']);
         Route::get('/hr/attendance/minimum-monitoring/export', [HrAttendanceController::class, 'exportMinimumMonitoring'])

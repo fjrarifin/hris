@@ -322,6 +322,118 @@ class HrAttendancePivotApiTest extends TestCase
         $this->assertEquals(0, $updated->total_dibayarkan);
     }
 
+    public function test_it_exposes_selfie_scan_metadata_accurate_location_and_authenticated_photo(): void
+    {
+        Schema::table('fingerspot_attendance_logs', function (Blueprint $table): void {
+            $table->string('verify')->nullable();
+            $table->string('source')->nullable();
+            $table->string('cloud_id')->nullable();
+            $table->json('raw_payload')->nullable();
+        });
+
+        $staff = $this->employee('HPP25090039', 'Rani', '225', '2025-09-01');
+
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::disk('public')->put(
+            'selfie-attendance/selfie-HPP25090039-20261228103323.jpg',
+            'fake-jpeg-binary-content'
+        );
+
+        $selfieLog = FingerspotAttendanceLog::query()->create([
+            'pin' => '225',
+            'scan_date' => '2026-05-28 10:33:23',
+            'verify' => 'selfie',
+            'status_scan' => '0',
+            'source' => 'mobile',
+            'raw_payload' => [
+                'latitude' => -6.8702031,
+                'longitude' => 107.6283523,
+                'photo_path' => 'selfie-attendance/selfie-HPP25090039-20261228103323.jpg',
+                'photo_type' => 'image/jpeg',
+                'attendance_type' => 'masuk',
+                'attendance_radius_required' => false,
+                'distance_from_attendance_center_meters' => 39.07,
+            ],
+        ]);
+
+        $machineLog = FingerspotAttendanceLog::query()->create([
+            'pin' => '225',
+            'scan_date' => '2026-05-28 18:45:00',
+            'verify' => '1',
+            'status_scan' => '1',
+            'cloud_id' => 'C2630451071C2A32',
+            'source' => 'webhook',
+            'raw_payload' => ['pin' => '225'],
+        ]);
+
+        $this->getJson('/api/hr/attendance?start_date=2026-05-28&end_date=2026-05-28')
+            ->assertOk()
+            ->assertJsonPath('records.0.total_selfie_days', 1)
+            ->assertJsonPath('records.0.days.2026-05-28.has_selfie_scan', true)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.log_id', $selfieLog->id)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.is_selfie', true)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.has_location', true)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.has_photo', true)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.latitude', -6.8702031)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.longitude', 107.6283523)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.distance_meters', 39.07)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_in_meta.within_office_radius', true)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_out_meta.log_id', $machineLog->id)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_out_meta.is_selfie', false)
+            ->assertJsonPath('records.0.days.2026-05-28.scan_out_meta.cloud_id', 'C2630451071C2A32');
+
+        \Illuminate\Support\Facades\Http::fake([
+            'nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([
+                'display_name' => 'Jalan Ciumbuleuit No. 12, Hegarmanah, Cidadap, Kota Bandung, Jawa Barat, 40141, Indonesia',
+                'address' => [
+                    'road' => 'Jalan Ciumbuleuit',
+                    'house_number' => '12',
+                    'suburb' => 'Hegarmanah',
+                    'city_district' => 'Cidadap',
+                    'city' => 'Kota Bandung',
+                    'state' => 'Jawa Barat',
+                    'postcode' => '40141',
+                ],
+            ], 200),
+        ]);
+
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $this->getJson('/api/hr/attendance/logs/'.$selfieLog->id.'/location')
+            ->assertOk()
+            ->assertJsonPath('log_id', $selfieLog->id)
+            ->assertJsonPath('employee.nik', 'HPP25090039')
+            ->assertJsonPath('latitude', -6.8702031)
+            ->assertJsonPath('longitude', 107.6283523)
+            ->assertJsonPath('distance_meters', 39.07)
+            ->assertJsonPath('within_office_radius', true)
+            ->assertJsonPath('geocode_status', 'resolved')
+            ->assertJsonPath('short_address', 'Jalan Ciumbuleuit 12, Hegarmanah, Cidadap, Kota Bandung')
+            ->assertJsonPath('has_photo', true)
+            ->assertJsonPath('photo_exists', true);
+
+        $this->get('/api/hr/attendance/logs/'.$selfieLog->id.'/photo')
+            ->assertOk();
+
+        // Path traversal must be rejected
+        $traversalLog = FingerspotAttendanceLog::query()->create([
+            'pin' => '225',
+            'scan_date' => '2026-05-28 11:00:00',
+            'verify' => 'selfie',
+            'status_scan' => '0',
+            'source' => 'mobile',
+            'raw_payload' => ['photo_path' => '../.env'],
+        ]);
+
+        $this->get('/api/hr/attendance/logs/'.$traversalLog->id.'/photo')
+            ->assertNotFound();
+
+        // Staff (level 3) cannot access HRD location/photo endpoints
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/hr/attendance/logs/'.$selfieLog->id.'/location')->assertForbidden();
+        $this->get('/api/hr/attendance/logs/'.$selfieLog->id.'/photo')->assertForbidden();
+    }
+
     private function createTables(): void
     {
         Schema::create('users', function (Blueprint $table): void {

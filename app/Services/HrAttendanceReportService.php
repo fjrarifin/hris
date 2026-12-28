@@ -19,6 +19,12 @@ use Illuminate\Validation\ValidationException;
 
 class HrAttendanceReportService
 {
+    public const ATTENDANCE_CENTER_LATITUDE = -6.8698601;
+
+    public const ATTENDANCE_CENTER_LONGITUDE = 107.6282757;
+
+    public const ATTENDANCE_RADIUS_METERS = 300;
+
     private const APPROVED_PAID_ABSENCE_MINUTES = 8 * 60;
 
     public function report(array $filters): array
@@ -250,6 +256,9 @@ class HrAttendanceReportService
                     'scan_out' => null,
                     'overtime_scan_in' => null,
                     'overtime_scan_out' => null,
+                    'scan_in_meta' => null,
+                    'scan_out_meta' => null,
+                    'has_selfie_scan' => false,
                 ]);
                 $attendance['raw_scan_in'] = $attendance['raw_scan_in'] ?? $attendance['scan_in'];
                 $attendance['raw_scan_out'] = $attendance['raw_scan_out'] ?? $attendance['scan_out'];
@@ -403,12 +412,100 @@ class HrAttendanceReportService
         $overtimeScanOut = $logs->reverse()->first(fn (FingerspotAttendanceLog $log) => in_array((string) $log->status_scan, ['1', '5'], true))
             ?? ($logs->count() > 1 ? $logs->last() : null);
 
+        $scanInMeta = $this->scanMeta($scanIn);
+        $scanOutMeta = $this->scanMeta($scanOut);
+
         return [
             'scan_in' => $scanIn?->scan_date?->format('H:i:s'),
             'scan_out' => $scanOut?->scan_date?->format('H:i:s'),
             'overtime_scan_in' => $overtimeScanIn?->scan_date?->format('H:i:s'),
             'overtime_scan_out' => $overtimeScanOut?->scan_date?->format('H:i:s'),
+            'scan_in_meta' => $scanInMeta,
+            'scan_out_meta' => $scanOutMeta,
+            'has_selfie_scan' => (bool) (($scanInMeta['is_selfie'] ?? false) || ($scanOutMeta['is_selfie'] ?? false)),
         ];
+    }
+
+    public function scanMeta(?FingerspotAttendanceLog $log): ?array
+    {
+        if (! $log) {
+            return null;
+        }
+
+        $rawPayload = $log->raw_payload;
+        if (is_string($rawPayload)) {
+            $decoded = json_decode($rawPayload, true);
+            $payload = is_array($decoded) ? $decoded : [];
+        } else {
+            $payload = is_array($rawPayload) ? $rawPayload : [];
+        }
+
+        $latitude = isset($payload['latitude']) && is_numeric($payload['latitude'])
+            ? (float) $payload['latitude']
+            : null;
+        $longitude = isset($payload['longitude']) && is_numeric($payload['longitude'])
+            ? (float) $payload['longitude']
+            : null;
+        $hasLocation = $latitude !== null && $longitude !== null;
+
+        $distanceMeters = isset($payload['distance_from_attendance_center_meters']) && is_numeric($payload['distance_from_attendance_center_meters'])
+            ? round((float) $payload['distance_from_attendance_center_meters'], 2)
+            : ($hasLocation ? round($this->distanceFromAttendanceCenter($latitude, $longitude), 2) : null);
+
+        $photoPath = isset($payload['photo_path']) && is_string($payload['photo_path']) && trim($payload['photo_path']) !== ''
+            ? trim($payload['photo_path'])
+            : null;
+        $locationAddress = isset($payload['location_address']) && is_string($payload['location_address']) && trim($payload['location_address']) !== ''
+            ? trim($payload['location_address'])
+            : null;
+
+        $source = is_string($log->source) && trim($log->source) !== '' ? trim($log->source) : null;
+        $verify = is_string($log->verify) && trim($log->verify) !== '' ? trim($log->verify) : null;
+        $cloudId = is_string($log->cloud_id) && trim($log->cloud_id) !== '' ? trim($log->cloud_id) : null;
+
+        $isSelfie = $source === 'mobile'
+            || $verify === 'selfie'
+            || $hasLocation
+            || $photoPath !== null;
+
+        return [
+            'log_id' => $log->id,
+            'scan_date' => $log->scan_date?->format('Y-m-d H:i:s'),
+            'scan_time' => $log->scan_date?->format('H:i:s'),
+            'source' => $source,
+            'verify' => $verify,
+            'cloud_id' => $cloudId,
+            'is_selfie' => $isSelfie,
+            'has_location' => $hasLocation,
+            'has_photo' => $photoPath !== null,
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'distance_meters' => $distanceMeters,
+            'within_office_radius' => $distanceMeters !== null ? $distanceMeters <= self::ATTENDANCE_RADIUS_METERS : null,
+            'attendance_radius_required' => array_key_exists('attendance_radius_required', $payload)
+                ? (bool) $payload['attendance_radius_required']
+                : null,
+            'attendance_type' => isset($payload['attendance_type']) && is_string($payload['attendance_type'])
+                ? $payload['attendance_type']
+                : null,
+            'location_address' => $locationAddress,
+            'google_maps_url' => $hasLocation
+                ? sprintf('https://www.google.com/maps?q=%.7f,%.7f', $latitude, $longitude)
+                : null,
+        ];
+    }
+
+    public function distanceFromAttendanceCenter(float $latitude, float $longitude): float
+    {
+        $earthRadiusMeters = 6371000;
+        $lat1 = deg2rad($latitude);
+        $lat2 = deg2rad(self::ATTENDANCE_CENTER_LATITUDE);
+        $deltaLat = deg2rad(self::ATTENDANCE_CENTER_LATITUDE - $latitude);
+        $deltaLon = deg2rad(self::ATTENDANCE_CENTER_LONGITUDE - $longitude);
+        $haversine = sin($deltaLat / 2) ** 2
+            + cos($lat1) * cos($lat2) * sin($deltaLon / 2) ** 2;
+
+        return $earthRadiusMeters * 2 * atan2(sqrt($haversine), sqrt(1 - $haversine));
     }
 
     private function pivotDay(string $date, ?array $attendance, ?array $absence, int $overtimeMinutes, ?PublicHoliday $holiday): array
@@ -471,6 +568,9 @@ class HrAttendanceReportService
             'scan_out' => $scanOut,
             'raw_scan_in' => $attendance['raw_scan_in'] ?? $scanIn,
             'raw_scan_out' => $attendance['raw_scan_out'] ?? $scanOut,
+            'scan_in_meta' => $attendance['scan_in_meta'] ?? null,
+            'scan_out_meta' => $attendance['scan_out_meta'] ?? null,
+            'has_selfie_scan' => (bool) ($attendance['has_selfie_scan'] ?? false),
             'duration_minutes' => $durationMinutes,
             'duration_label' => $this->workDurationLabel($durationMinutes),
             'overtime_minutes' => $overtimeMinutes,
@@ -534,6 +634,7 @@ class HrAttendanceReportService
             'total_national_holiday_attendance' => $days->where('is_present', true)->where('is_national_holiday', true)->count(),
             'total_national_holiday_alpha' => $days->where('is_present', false)->where('is_national_holiday', true)->count(),
             'approved_absence_conflicts' => $days->where('has_approved_absence_conflict', true)->count(),
+            'total_selfie_days' => $days->where('has_selfie_scan', true)->count(),
         ];
     }
 
