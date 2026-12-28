@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Exports\HrAttendanceCorrectionExport;
 use App\Http\Controllers\Controller;
+use App\Models\FingerspotAttendanceLog;
 use App\Models\Karyawan;
+use App\Services\AttendanceLogEvidenceService;
 use App\Services\HrAttendanceReportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StaffTeamAttendanceController extends Controller
 {
@@ -38,6 +41,7 @@ class StaffTeamAttendanceController extends Controller
                     'late_count' => 0,
                     'leave_permission_count' => 0,
                     'alpha_count' => 0,
+                    'selfie_count' => 0,
                 ],
                 'records' => [],
                 'pagination' => [
@@ -53,7 +57,7 @@ class StaffTeamAttendanceController extends Controller
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'employee_nik' => ['nullable', 'string'],
-            'status_filter' => ['nullable', 'string', 'in:all,present,late,leave_permission,alpha,attention'],
+            'status_filter' => ['nullable', 'string', 'in:all,present,late,leave_permission,alpha,attention,selfie'],
             'q' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:5', 'max:100'],
@@ -128,6 +132,9 @@ class StaffTeamAttendanceController extends Controller
                         'scan_out' => $day['scan_out'],
                         'raw_scan_in' => $day['raw_scan_in'] ?? null,
                         'raw_scan_out' => $day['raw_scan_out'] ?? null,
+                        'scan_in_meta' => $day['scan_in_meta'] ?? null,
+                        'scan_out_meta' => $day['scan_out_meta'] ?? null,
+                        'has_selfie_scan' => (bool) ($day['has_selfie_scan'] ?? false),
                         'duration' => $day['duration_label'] ?? '-',
                         'duration_minutes' => $day['duration_minutes'] ?? 0,
                         'status_code' => $statusCode,
@@ -149,6 +156,7 @@ class StaffTeamAttendanceController extends Controller
         $alphaCount = $allFlatRecords->where('status_code', 'A')->count();
         $lateCount = $allFlatRecords->where('is_late', true)->count();
         $leavePermissionCount = $allFlatRecords->filter(fn ($r) => in_array($r['status_code'], ['C', 'SDC', 'S', 'I', 'PH', 'EO'], true))->count();
+        $selfieCount = $allFlatRecords->where('has_selfie_scan', true)->count();
 
         // Filter berdasarkan status & pencarian
         $filteredRecords = $allFlatRecords->filter(function (array $r) use ($statusFilter, $keyword) {
@@ -169,6 +177,8 @@ class StaffTeamAttendanceController extends Controller
                 return $r['status_code'] === 'A';
             } elseif ($statusFilter === 'attention') {
                 return $r['needs_attention'] || $r['status_code'] === 'A' || $r['has_incomplete_scan'];
+            } elseif ($statusFilter === 'selfie') {
+                return (bool) ($r['has_selfie_scan'] ?? false);
             }
 
             return true;
@@ -201,6 +211,7 @@ class StaffTeamAttendanceController extends Controller
                 'late_count' => $lateCount,
                 'leave_permission_count' => $leavePermissionCount,
                 'alpha_count' => $alphaCount,
+                'selfie_count' => $selfieCount,
             ],
             'records' => $paginated,
             'pagination' => [
@@ -251,6 +262,9 @@ class StaffTeamAttendanceController extends Controller
                         'scan_out' => $day['scan_out'],
                         'raw_scan_in' => $day['raw_scan_in'] ?? null,
                         'raw_scan_out' => $day['raw_scan_out'] ?? null,
+                        'scan_in_meta' => $day['scan_in_meta'] ?? null,
+                        'scan_out_meta' => $day['scan_out_meta'] ?? null,
+                        'has_selfie_scan' => (bool) ($day['has_selfie_scan'] ?? false),
                         'duration' => $day['duration_label'] ?? '-',
                         'duration_minutes' => $day['duration_minutes'] ?? 0,
                         'finding' => blank($day['scan_in']) && blank($day['scan_out']) ? 'Tidak ada absen' : 'Lengkap',
@@ -270,6 +284,41 @@ class StaffTeamAttendanceController extends Controller
         $filename = 'Rekap_Kehadiran_Tim_'.$start->format('Ymd').'_'.$end->format('Ymd').'.xlsx';
 
         return Excel::download(new HrAttendanceCorrectionExport($records), $filename);
+    }
+
+    public function scanLocationDetail(Request $request, FingerspotAttendanceLog $log): JsonResponse
+    {
+        $this->authorizeSubordinateLog($request, $log);
+
+        return response()->json(
+            app(AttendanceLogEvidenceService::class)->locationDetail($log)
+        );
+    }
+
+    public function selfiePhoto(Request $request, FingerspotAttendanceLog $log): StreamedResponse
+    {
+        $this->authorizeSubordinateLog($request, $log);
+
+        return app(AttendanceLogEvidenceService::class)->streamSelfiePhoto($log);
+    }
+
+    private function authorizeSubordinateLog(Request $request, FingerspotAttendanceLog $log): void
+    {
+        $supervisor = $this->supervisorFor($request);
+        $pin = trim((string) ($log->pin ?? ''));
+
+        abort_if($pin === '', 403, 'Anda tidak memiliki akses untuk melihat data absensi ini.');
+
+        $isSubordinate = Karyawan::query()
+            ->where('nik', '!=', $supervisor->nik)
+            ->where('pin', $pin)
+            ->where(function ($query) use ($supervisor): void {
+                $query->where('atasan_langsung_nik', $supervisor->nik)
+                    ->orWhere('atasan_tidak_langsung_nik', $supervisor->nik);
+            })
+            ->exists();
+
+        abort_unless($isSubordinate, 403, 'Anda tidak memiliki akses untuk melihat data absensi karyawan ini.');
     }
 
     private function supervisorFor(Request $request): Karyawan

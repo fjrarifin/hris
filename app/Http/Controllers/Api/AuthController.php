@@ -197,6 +197,7 @@ class AuthController extends Controller
                 'allow_mobile_attendance' => (bool) $user->allow_mobile_attendance,
                 'allow_work_order' => (bool) $user->allow_work_order,
                 'attendance_radius_required' => $employee?->requiresAttendanceRadius() ?? true,
+                'requires_selfie_approval' => $employee?->requiresSelfieAttendanceApproval() ?? false,
                 'has_mobile_device_token' => $user->mobileDeviceTokens()->exists(),
                 'must_change_password' => $this->mustChangePassword($user),
                 ...$this->passwordChangeAvailability($user),

@@ -434,6 +434,107 @@ class HrAttendancePivotApiTest extends TestCase
         $this->get('/api/hr/attendance/logs/'.$selfieLog->id.'/photo')->assertForbidden();
     }
 
+    public function test_direct_and_indirect_supervisors_can_view_subordinate_selfie_location_and_photo_but_others_cannot(): void
+    {
+        Schema::table('m_karyawan', function (Blueprint $table): void {
+            $table->string('posisi_title')->nullable();
+            $table->string('atasan_langsung_nik')->nullable();
+            $table->string('atasan_tidak_langsung_nik')->nullable();
+            $table->string('status_karyawan')->default('AKTIF');
+        });
+        Schema::table('fingerspot_attendance_logs', function (Blueprint $table): void {
+            $table->string('verify')->nullable();
+            $table->string('source')->nullable();
+            $table->string('cloud_id')->nullable();
+            $table->json('raw_payload')->nullable();
+        });
+
+        FrontendMenu::query()->create([
+            'key' => 'staff-team-attendances',
+            'label' => 'Kehadiran Tim',
+            'path' => '/staff/team-attendances',
+            'allowed_levels' => '3',
+            'is_active' => true,
+        ]);
+
+        $indirectSupervisor = $this->employee('MGR001', 'Manager Indirect', '101', '2024-01-01');
+        $directSupervisor = $this->employee('SPV001', 'Supervisor Direct', '102', '2024-01-01');
+        $otherSupervisor = $this->employee('SPV999', 'Supervisor Lain', '103', '2024-01-01');
+        $subordinate = $this->employee('EMP225', 'Rani Staff', '225', '2025-09-01');
+
+        Karyawan::query()->where('nik', 'EMP225')->update([
+            'atasan_langsung_nik' => 'SPV001',
+            'atasan_tidak_langsung_nik' => 'MGR001',
+            'status_karyawan' => 'AKTIF',
+        ]);
+        Karyawan::query()->where('nik', 'SPV001')->update([
+            'atasan_langsung_nik' => 'MGR001',
+            'status_karyawan' => 'AKTIF',
+        ]);
+
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::disk('public')->put(
+            'selfie-attendance/selfie-EMP225-20260528103323.jpg',
+            'fake-jpeg-binary-content'
+        );
+
+        $selfieLog = FingerspotAttendanceLog::query()->create([
+            'pin' => '225',
+            'scan_date' => '2026-05-28 10:33:23',
+            'verify' => 'selfie',
+            'status_scan' => '0',
+            'source' => 'mobile',
+            'raw_payload' => [
+                'latitude' => -6.8702031,
+                'longitude' => 107.6283523,
+                'photo_path' => 'selfie-attendance/selfie-EMP225-20260528103323.jpg',
+                'photo_type' => 'image/jpeg',
+                'attendance_type' => 'masuk',
+                'attendance_radius_required' => false,
+                'distance_from_attendance_center_meters' => 39.07,
+            ],
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response([
+                'display_name' => 'Jalan Ciumbuleuit No. 12, Hegarmanah, Cidadap, Kota Bandung',
+                'address' => ['road' => 'Jalan Ciumbuleuit', 'city' => 'Kota Bandung'],
+            ], 200),
+        ]);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        // Direct supervisor can view list metadata, location, and photo
+        Sanctum::actingAs($directSupervisor);
+        $this->getJson('/api/staff/team-attendances?start_date=2026-05-28&end_date=2026-05-28&status_filter=selfie')
+            ->assertOk()
+            ->assertJsonPath('summary.selfie_count', 1)
+            ->assertJsonPath('records.0.nik', 'EMP225')
+            ->assertJsonPath('records.0.has_selfie_scan', true)
+            ->assertJsonPath('records.0.scan_in_meta.log_id', $selfieLog->id);
+        $this->getJson('/api/staff/team-attendances/logs/'.$selfieLog->id.'/location')
+            ->assertOk()
+            ->assertJsonPath('employee.nik', 'EMP225')
+            ->assertJsonPath('distance_meters', 39.07)
+            ->assertJsonPath('photo_exists', true);
+        $this->get('/api/staff/team-attendances/logs/'.$selfieLog->id.'/photo')->assertOk();
+
+        // Indirect supervisor can also view location and photo
+        Sanctum::actingAs($indirectSupervisor);
+        $this->getJson('/api/staff/team-attendances/logs/'.$selfieLog->id.'/location')
+            ->assertOk()
+            ->assertJsonPath('employee.nik', 'EMP225');
+        $this->get('/api/staff/team-attendances/logs/'.$selfieLog->id.'/photo')->assertOk();
+
+        // Unrelated supervisor and self staff cannot access team evidence endpoint for non-subordinate
+        Sanctum::actingAs($otherSupervisor);
+        $this->getJson('/api/staff/team-attendances/logs/'.$selfieLog->id.'/location')->assertForbidden();
+        $this->get('/api/staff/team-attendances/logs/'.$selfieLog->id.'/photo')->assertForbidden();
+
+        Sanctum::actingAs($subordinate);
+        $this->getJson('/api/staff/team-attendances/logs/'.$selfieLog->id.'/location')->assertForbidden();
+        $this->get('/api/staff/team-attendances/logs/'.$selfieLog->id.'/photo')->assertForbidden();
+    }
+
     private function createTables(): void
     {
         Schema::create('users', function (Blueprint $table): void {

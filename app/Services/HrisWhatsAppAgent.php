@@ -16,6 +16,7 @@ use App\Models\PublicHoliday;
 use App\Models\PublicHolidayRequest;
 use App\Models\QrHoldingTransaction;
 use App\Models\RecruitmentCandidate;
+use App\Models\SelfieAttendanceRequest;
 use App\Models\User;
 use App\Models\WaAgentUnresolvedQuery;
 use App\Notifications\GateQrUsageNotification;
@@ -538,6 +539,14 @@ class HrisWhatsAppAgent
             str_contains($normalized, 'daftar pertanyaan baru')
         )) {
             return $this->handleListUnresolvedQueries($sapaan);
+        }
+
+        // -------------------------------------------------------------
+        // Aksi 0.5: Cek & Approval Absensi Selfie Bawahan Langsung via Nova
+        // -------------------------------------------------------------
+        $selfieApprovalAnswer = $this->handleSelfieAttendanceApprovalAction($rawQuestion, $normalized, $karyawan, $sapaan);
+        if ($selfieApprovalAnswer !== null) {
+            return $selfieApprovalAnswer;
         }
 
         // -------------------------------------------------------------
@@ -1864,6 +1873,123 @@ class HrisWhatsAppAgent
         } catch (Throwable $e) {
             Log::warning("Gagal menyimpan unresolved query ke memori: " . $e->getMessage());
         }
+    }
+
+    private function handleSelfieAttendanceApprovalAction(
+        string $rawQuestion,
+        string $normalized,
+        Karyawan|KaryawanHolding|null $karyawan,
+        string $sapaan
+    ): ?string {
+        if (! Schema::hasTable('selfie_attendance_requests')) {
+            return null;
+        }
+
+        // 1. Proses keputusan langsung lewat kode (SETUJU SLF-0001 / TOLAK SLF-0001 alasan)
+        if (preg_match('/^\s*(setuju|acc|approve|tolak|reject)\s+(slf[- ]?\d+)(?:\s+(.+))?$/is', trim($rawQuestion), $matches)) {
+            if (! $karyawan || $karyawan instanceof KaryawanHolding) {
+                return "Maaf {$sapaan}, fitur persetujuan absensi selfie hanya tersedia untuk atasan langsung yang terdaftar di HRIS.";
+            }
+
+            $action = strtolower($matches[1]);
+            $codeRaw = strtoupper(str_replace(' ', '-', $matches[2]));
+            if (! str_contains($codeRaw, '-')) {
+                $codeRaw = preg_replace('/^SLF(\d+)$/', 'SLF-$1', $codeRaw) ?: $codeRaw;
+            }
+            $reason = isset($matches[3]) ? trim($matches[3]) : null;
+
+            $selfieRequest = SelfieAttendanceRequest::query()
+                ->with(['user.karyawan', 'karyawan', 'supervisor'])
+                ->whereRaw('UPPER(approval_code) = ?', [$codeRaw])
+                ->first();
+
+            if (! $selfieRequest) {
+                return "Kode approval absensi selfie *{$codeRaw}* tidak ditemukan di sistem ya {$sapaan}.";
+            }
+
+            if ((string) $selfieRequest->supervisor_nik !== (string) $karyawan->nik) {
+                return "Maaf {$sapaan}, pengajuan absensi selfie *{$codeRaw}* hanya dapat diproses oleh atasan langsung karyawan yang bersangkutan.";
+            }
+
+            if ($selfieRequest->status !== 'pending' || $selfieRequest->manager_approved_at !== null) {
+                $statusText = $selfieRequest->status === 'approved' ? 'sudah disetujui' : 'sudah ditolak';
+
+                return "Pengajuan absensi selfie *{$codeRaw}* sebelumnya {$statusText} ya {$sapaan}.";
+            }
+
+            $approverUser = $this->webUser ?: User::query()->where('username', $karyawan->nik)->first();
+            $via = $this->webChannelMode ? 'nova_web' : 'nova_wa';
+            $service = app(SelfieAttendanceApprovalService::class);
+            $employeeName = $selfieRequest->karyawan?->nama_karyawan ?: $selfieRequest->karyawan_nik;
+            $typeLabel = strtolower((string) $selfieRequest->attendance_type) === 'pulang' ? 'Absen Pulang' : 'Absen Masuk';
+            $scanTime = $selfieRequest->scan_date?->format('d M Y H:i') . ' WIB';
+
+            if (in_array($action, ['setuju', 'acc', 'approve'], true)) {
+                $service->approve($selfieRequest, $approverUser, $via);
+
+                return "✅ Siap {$sapaan}! *{$typeLabel} Selfie* atas nama *{$employeeName}* ({$codeRaw}, {$scanTime}) sudah berhasil *disetujui* dan otomatis masuk ke rekap absensi.";
+            }
+
+            $service->reject($selfieRequest, $approverUser, $reason, $via);
+            $reasonLine = $reason ? "\nAlasan: {$reason}" : '';
+
+            return "❌ Siap {$sapaan}! *{$typeLabel} Selfie* atas nama *{$employeeName}* ({$codeRaw}, {$scanTime}) sudah *ditolak* sehingga tidak masuk ke rekap absensi.{$reasonLine}";
+        }
+
+        // 2. Cek daftar absensi selfie pending milik bawahan langsung
+        $isAskingPendingSelfie = (
+            str_contains($normalized, 'selfie')
+            && (
+                str_contains($normalized, 'pending')
+                || str_contains($normalized, 'approval')
+                || str_contains($normalized, 'persetujuan')
+                || str_contains($normalized, 'belum di approve')
+                || str_contains($normalized, 'belum disetujui')
+                || str_contains($normalized, 'cek absen')
+                || str_contains($normalized, 'daftar absen')
+            )
+        );
+
+        if (! $isAskingPendingSelfie) {
+            return null;
+        }
+
+        if (! $karyawan || $karyawan instanceof KaryawanHolding) {
+            return "Maaf {$sapaan}, daftar persetujuan absensi selfie hanya tersedia untuk atasan langsung yang terdaftar di HRIS.";
+        }
+
+        $pending = SelfieAttendanceRequest::query()
+            ->with(['karyawan', 'user'])
+            ->forSupervisor((string) $karyawan->nik)
+            ->pending()
+            ->orderBy('scan_date')
+            ->limit(10)
+            ->get();
+
+        if ($pending->isEmpty()) {
+            return "Saat ini tidak ada absensi selfie bawahan langsung yang menunggu persetujuan {$sapaan}. Semua sudah beres! 👍";
+        }
+
+        $service = app(SelfieAttendanceApprovalService::class);
+        $lines = ["📋 *Daftar Absensi Selfie Menunggu Approval Anda ({$pending->count()}):*\n"];
+
+        foreach ($pending as $index => $item) {
+            $no = $index + 1;
+            $name = $item->karyawan?->nama_karyawan ?: $item->karyawan_nik;
+            $typeLabel = strtolower((string) $item->attendance_type) === 'pulang' ? 'Pulang' : 'Masuk';
+            $time = $item->scan_date?->format('d M H:i') . ' WIB';
+            $note = $item->visit_note ?: '-';
+            $link = $service->publicApprovalUrl($item);
+            $code = $item->approval_code ?: ('SLF-' . $item->id);
+
+            $lines[] = "{$no}. *{$name}* ({$code}) — {$typeLabel} {$time}\n"
+                ."   📝 Catatan: {$note}\n"
+                ."   🔗 Link Approval: {$link}\n";
+        }
+
+        $lines[] = "_Buka tautan di atas untuk lihat foto & lokasi lalu klik Setujui/Tolak, atau balas: *SETUJU SLF-XXXX* / *TOLAK SLF-XXXX <alasan>*._";
+
+        return implode("\n", $lines);
     }
 
     private function handleListUnresolvedQueries(string $sapaan): string

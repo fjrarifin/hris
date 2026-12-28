@@ -11,7 +11,9 @@ use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\PublicHolidayRequest;
 use App\Models\RecruitmentRequest;
+use App\Models\SelfieAttendanceRequest;
 use App\Services\RecruitmentRequestApprovalService;
+use App\Services\SelfieAttendanceApprovalService;
 use App\Notifications\LeaveStatusNotification;
 use App\Notifications\PublicHolidayStatusNotification;
 use App\Notifications\RequestStatusNotification;
@@ -54,6 +56,23 @@ class PublicApprovalController extends Controller
         ]);
     }
 
+    public function photo(string $token)
+    {
+        $request = SelfieAttendanceRequest::query()
+            ->where('approval_token', $token)
+            ->first();
+
+        abort_unless(
+            $request
+            && $request->status === 'pending'
+            && $request->approval_token_expires_at
+            && now()->lessThanOrEqualTo($request->approval_token_expires_at),
+            404
+        );
+
+        return app(SelfieAttendanceApprovalService::class)->streamRequestPhoto($request);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | APPROVE
@@ -80,6 +99,11 @@ class PublicApprovalController extends Controller
 
         if ($request instanceof RecruitmentRequest) {
             app(RecruitmentRequestApprovalService::class)->approve($request, null, request('notes'));
+            return view('approval.approved-success');
+        }
+
+        if ($request instanceof SelfieAttendanceRequest) {
+            app(SelfieAttendanceApprovalService::class)->approve($request, null, 'public_link');
             return view('approval.approved-success');
         }
 
@@ -144,6 +168,11 @@ class PublicApprovalController extends Controller
             return view('approval.rejected-success');
         }
 
+        if ($request instanceof SelfieAttendanceRequest) {
+            app(SelfieAttendanceApprovalService::class)->reject($request, null, request('reason') ?: request('notes'), 'public_link');
+            return view('approval.rejected-success');
+        }
+
         $request->update([
             'manager_approved_at' => now(),
             'manager_approved_by' => null, // karena via token
@@ -188,7 +217,12 @@ class PublicApprovalController extends Controller
                 ->first()
             ?? RecruitmentRequest::with(['requester', 'vacancy', 'replacedEmployee', 'directReport'])
                 ->where('approval_token', $token)
-                ->first();
+                ->first()
+            ?? (\Illuminate\Support\Facades\Schema::hasTable('selfie_attendance_requests')
+                ? SelfieAttendanceRequest::with(['user.karyawan', 'karyawan', 'supervisor'])
+                    ->where('approval_token', $token)
+                    ->first()
+                : null);
     }
 
     /*
@@ -220,6 +254,10 @@ class PublicApprovalController extends Controller
 
         if ($request instanceof RecruitmentRequest) {
             return 'recruitment';
+        }
+
+        if ($request instanceof SelfieAttendanceRequest) {
+            return 'selfie_attendance';
         }
 
         return 'unknown';

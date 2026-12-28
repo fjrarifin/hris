@@ -45,6 +45,7 @@ class ApprovalRequestNotification extends Notification
             'IZIN' => 'Pengajuan Izin/Sakit Baru',
             'SAKIT' => 'Pengajuan Sakit Baru',
             'LEMBUR' => 'Pengajuan Lembur Baru',
+            'ABSEN_SELFIE' => 'Approval Absensi Selfie Baru',
             default => 'Pengajuan Baru'
         };
     }
@@ -60,6 +61,7 @@ class ApprovalRequestNotification extends Notification
             'IZIN' => 'izin/sakit',
             'SAKIT' => 'sakit',
             'LEMBUR' => 'lembur',
+            'ABSEN_SELFIE' => 'absensi selfie',
             default => strtolower($this->type),
         };
 

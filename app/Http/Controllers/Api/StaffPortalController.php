@@ -23,7 +23,9 @@ use App\Models\OvertimeRequest;
 use App\Models\Payroll;
 use App\Models\PublicHoliday;
 use App\Models\PublicHolidayRequest;
+use App\Models\SelfieAttendanceRequest;
 use App\Models\User;
+use App\Services\SelfieAttendanceApprovalService;
 use App\Notifications\GateQrUsageNotification;
 use App\Notifications\LeaveStatusNotification;
 use App\Notifications\PublicHolidayStatusNotification;
@@ -992,6 +994,8 @@ class StaffPortalController extends Controller
             'photo' => ['required', 'string'],
             'latitude' => ['required', 'numeric'],
             'longitude' => ['required', 'numeric'],
+            'visit_note' => ['nullable', 'string', 'max:500'],
+            'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         $user = $request->user();
@@ -1000,11 +1004,13 @@ class StaffPortalController extends Controller
         $employee = $this->employeeFor($user);
         abort_unless($employee->pin, 422, 'Akun pegawai belum terdaftar PIN absensi.');
 
+        $visitNote = trim((string) ($validated['visit_note'] ?? $validated['notes'] ?? ''));
+        $visitNote = $visitNote !== '' ? $visitNote : null;
+
         $distanceMeters = $this->distanceFromAttendanceCenter(
             (float) $validated['latitude'],
             (float) $validated['longitude']
         );
-        $attendanceRadiusMeters = 300;
         $attendanceRadiusRequired = false;
 
         $photoPayload = $validated['photo'];
@@ -1043,8 +1049,45 @@ class StaffPortalController extends Controller
             ->where('status_scan', '0')
             ->exists();
 
+        if (! $hasScanIn && Schema::hasTable('selfie_attendance_requests')) {
+            $hasScanIn = SelfieAttendanceRequest::query()
+                ->where('karyawan_nik', $employee->nik)
+                ->whereBetween('scan_date', [$todayStart, $todayEnd])
+                ->where('status_scan', '0')
+                ->whereIn('status', ['pending', 'approved'])
+                ->exists();
+        }
+
         $attendanceType = $hasScanIn ? 'Pulang' : 'Masuk';
         $statusScan = $hasScanIn ? '1' : '0';
+
+        if ($employee->requiresSelfieAttendanceApproval() && Schema::hasTable('selfie_attendance_requests')) {
+            $pendingRequest = app(SelfieAttendanceApprovalService::class)->createPendingRequest($user, $employee, [
+                'scan_date' => $now,
+                'attendance_type' => strtolower($attendanceType),
+                'status_scan' => $statusScan,
+                'latitude' => (float) $validated['latitude'],
+                'longitude' => (float) $validated['longitude'],
+                'distance_meters' => round($distanceMeters, 2),
+                'attendance_radius_required' => $attendanceRadiusRequired,
+                'photo_path' => $filePath,
+                'photo_type' => $photoType,
+                'visit_note' => $visitNote,
+            ]);
+
+            $supervisorName = $pendingRequest->supervisor?->nama_karyawan ?: 'Atasan Langsung';
+
+            return response()->json([
+                'message' => "Absen {$attendanceType} berhasil dikirim dan menunggu persetujuan atasan langsung ({$supervisorName}).",
+                'attendance_type' => $attendanceType,
+                'scan_time' => $now->toTimeString(),
+                'requires_approval' => true,
+                'approval_status' => 'pending',
+                'approval_code' => $pendingRequest->approval_code,
+                'supervisor_name' => $supervisorName,
+                'visit_note' => $visitNote,
+            ], 201);
+        }
 
         FingerspotAttendanceLog::create([
             'pin' => $employee->pin,
@@ -1053,13 +1096,14 @@ class StaffPortalController extends Controller
             'status_scan' => $statusScan,
             'source' => 'mobile',
             'raw_payload' => [
-                'latitude' => $validated['latitude'],
-                'longitude' => $validated['longitude'],
+                'latitude' => (float) $validated['latitude'],
+                'longitude' => (float) $validated['longitude'],
                 'distance_from_attendance_center_meters' => round($distanceMeters, 2),
                 'attendance_radius_required' => $attendanceRadiusRequired,
                 'photo_path' => $filePath,
                 'photo_type' => $photoType,
                 'attendance_type' => strtolower($attendanceType),
+                'visit_note' => $visitNote,
             ],
         ]);
 
@@ -1067,6 +1111,9 @@ class StaffPortalController extends Controller
             'message' => "Absen {$attendanceType} berhasil.",
             'attendance_type' => $attendanceType,
             'scan_time' => $now->toTimeString(),
+            'requires_approval' => false,
+            'approval_status' => 'approved',
+            'visit_note' => $visitNote,
         ], 201);
     }
 
@@ -1575,6 +1622,26 @@ class StaffPortalController extends Controller
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
+        if ($type === 'selfie_attendance') {
+            abort_unless(Schema::hasTable('selfie_attendance_requests'), 404);
+            $selfieRequest = SelfieAttendanceRequest::with(['user.karyawan', 'karyawan', 'supervisor'])->findOrFail($id);
+            $isDirectSupervisor = $selfieRequest->supervisor_nik === $request->user()->username
+                || $this->isDirectSubordinateRequest($request->user(), $selfieRequest);
+            abort_unless($isDirectSupervisor, 403, 'Hanya atasan langsung yang dapat menyetujui absensi selfie ini.');
+            abort_unless($selfieRequest->status === 'pending' && ! $selfieRequest->manager_approved_at, 422, 'Pengajuan sudah diproses.');
+
+            $service = app(SelfieAttendanceApprovalService::class);
+            if ($data['decision'] === 'approved') {
+                $service->approve($selfieRequest, $request->user(), 'portal');
+
+                return response()->json(['message' => 'Absensi selfie berhasil disetujui dan masuk ke rekap absensi.']);
+            }
+
+            $service->reject($selfieRequest, $request->user(), $data['reason'] ?? null, 'portal');
+
+            return response()->json(['message' => 'Absensi selfie berhasil ditolak.']);
+        }
+
         $model = match ($type) {
             'leave' => LeaveRequest::with('user')->findOrFail($id),
             'ph' => PublicHolidayRequest::with(['user', 'holiday'])->findOrFail($id),
@@ -1623,6 +1690,15 @@ class StaffPortalController extends Controller
         };
 
         return response()->json(['message' => 'Keputusan pengajuan berhasil disimpan.']);
+    }
+
+    public function selfieApprovalPhoto(Request $request, SelfieAttendanceRequest $selfieAttendanceRequest): StreamedResponse
+    {
+        $isDirectSupervisor = $selfieAttendanceRequest->supervisor_nik === $request->user()->username
+            || $this->subordinateNiks($request->user())->contains($selfieAttendanceRequest->karyawan_nik);
+        abort_unless($isDirectSupervisor, 403, 'Anda tidak memiliki akses ke foto absensi selfie ini.');
+
+        return app(SelfieAttendanceApprovalService::class)->streamRequestPhoto($selfieAttendanceRequest);
     }
 
     public function overtime(Request $request): JsonResponse
@@ -2184,7 +2260,7 @@ class StaffPortalController extends Controller
             ->whereIn('pin', $subordinates->pluck('pin')->filter())
             ->whereDate('scan_date', $date)
             ->orderBy('scan_date')
-            ->get(['pin', 'scan_date', 'status_scan'])
+            ->get()
             ->groupBy(fn (FingerspotAttendanceLog $log) => (string) $log->pin);
         $schedules = EmployeeDailySchedule::query()
             ->with('category')
@@ -2195,7 +2271,7 @@ class StaffPortalController extends Controller
         $approvedAbsences = $this->subordinateApprovedAbsencesToday($subordinateNiks, $date);
 
         return $subordinates->map(function (Karyawan $employee) use ($user, $logsByPin, $schedules, $approvedAbsences): array {
-            $scans = $this->dailyScanSummary($logsByPin->get((string) $employee->pin, collect()));
+            $scans = $this->dailyScanSummaryWithMeta($logsByPin->get((string) $employee->pin, collect()));
             $schedule = $schedules->get($employee->nik);
             $approvedAbsence = $approvedAbsences->get($employee->nik);
             $hasScan = filled($scans['scan_in']) || filled($scans['scan_out']);
@@ -2218,6 +2294,9 @@ class StaffPortalController extends Controller
                 'unit' => $employee->unit ?: '-',
                 'scan_in' => $scans['scan_in'],
                 'scan_out' => $scans['scan_out'],
+                'scan_in_meta' => $scans['scan_in_meta'],
+                'scan_out_meta' => $scans['scan_out_meta'],
+                'has_selfie_scan' => $scans['has_selfie_scan'],
                 'attendance_status' => $attendanceStatus,
                 'attendance_status_label' => $approvedAbsence['label'] ?? null,
                 'schedule_code' => $schedule?->schedule_code,
@@ -2440,6 +2519,44 @@ class StaffPortalController extends Controller
         ];
     }
 
+    private function dailyScanSummaryWithMeta(Collection $logs): array
+    {
+        $hasStatusCodes = $logs->contains(
+            fn (FingerspotAttendanceLog $log) => in_array((string) $log->status_scan, ['0', '1'], true)
+        );
+
+        if ($hasStatusCodes) {
+            $scanIn = $logs->first(
+                fn (FingerspotAttendanceLog $log) => (string) $log->status_scan === '0'
+            );
+            $scanOut = $logs->reverse()->first(
+                fn (FingerspotAttendanceLog $log) => (string) $log->status_scan === '1'
+            );
+        } else {
+            $scanIn = $logs->first();
+            $scanOut = $logs->count() > 1 ? $logs->last() : null;
+        }
+
+        if (! $scanOut && $logs->count() > 1) {
+            $lastScan = $logs->last();
+            if (! $scanIn || $lastScan->scan_date->gt($scanIn->scan_date)) {
+                $scanOut = $lastScan;
+            }
+        }
+
+        $reportService = app(\App\Services\HrAttendanceReportService::class);
+        $scanInMeta = $reportService->scanMeta($scanIn);
+        $scanOutMeta = $reportService->scanMeta($scanOut);
+
+        return [
+            'scan_in' => $scanIn?->scan_date?->format('H:i:s'),
+            'scan_out' => $scanOut?->scan_date?->format('H:i:s'),
+            'scan_in_meta' => $scanInMeta,
+            'scan_out_meta' => $scanOutMeta,
+            'has_selfie_scan' => (bool) (($scanInMeta['is_selfie'] ?? false) || ($scanOutMeta['is_selfie'] ?? false)),
+        ];
+    }
+
     private function weeklyAttendance(Karyawan $employee, Carbon $today): array
     {
         $start = $today->copy()->startOfWeek(Carbon::MONDAY);
@@ -2565,6 +2682,17 @@ class StaffPortalController extends Controller
                     ->get()
                     ->map(fn (EmployeePermission $item) => $this->serializeApproval('permission', $item))
             )
+            ->concat(
+                Schema::hasTable('selfie_attendance_requests')
+                    ? SelfieAttendanceRequest::query()
+                        ->with(['user.karyawan', 'karyawan', 'supervisor'])
+                        ->forSupervisor((string) $user->username)
+                        ->pending()
+                        ->latest('scan_date')
+                        ->get()
+                        ->map(fn (SelfieAttendanceRequest $item) => $this->serializeApproval('selfie_attendance', $item))
+                    : collect()
+            )
             ->sortByDesc('created_at')
             ->values();
     }
@@ -2608,8 +2736,21 @@ class StaffPortalController extends Controller
                     ->get()
                     ->map(fn (EmployeePermission $item) => $this->serializeApproval('permission', $item))
             )
-            ->map(function (array $item) use ($directNiks): array {
-                $canManage = $directNiks->contains($item['employee_nik']);
+            ->concat(
+                Schema::hasTable('selfie_attendance_requests')
+                    ? SelfieAttendanceRequest::query()
+                        ->with(['user.karyawan', 'karyawan', 'supervisor'])
+                        ->forSupervisor((string) $user->username)
+                        ->latest('scan_date')
+                        ->limit(50)
+                        ->get()
+                        ->map(fn (SelfieAttendanceRequest $item) => $this->serializeApproval('selfie_attendance', $item))
+                    : collect()
+            )
+            ->map(function (array $item) use ($directNiks, $user): array {
+                $canManage = $item['type'] === 'selfie_attendance'
+                    ? (($item['supervisor_nik'] ?? null) === $user->username || $directNiks->contains($item['employee_nik']))
+                    : $directNiks->contains($item['employee_nik']);
                 $item['can_decide'] = $item['can_decide'] && $canManage;
                 $item['can_manage'] = $canManage;
                 $item['relationship'] = $canManage ? 'Bawahan langsung' : 'Bawahan tidak langsung';
@@ -2669,6 +2810,47 @@ class StaffPortalController extends Controller
 
     private function serializeApproval(string $type, object $item): array
     {
+        if ($type === 'selfie_attendance' && $item instanceof SelfieAttendanceRequest) {
+            $canDecide = $item->status === 'pending' && $item->manager_approved_at === null;
+            $statusInfo = $this->enrichRequestStatusInfo($item, $item->user);
+            $isPulang = strtolower((string) $item->attendance_type) === 'pulang';
+            $scanTime = $item->scan_date?->format('H:i:s');
+
+            return [
+                'id' => $item->id,
+                'type' => 'selfie_attendance',
+                'approval_code' => $item->approval_code,
+                'supervisor_nik' => $item->supervisor_nik,
+                'employee_nik' => $item->karyawan_nik,
+                'employee_name' => $item->karyawan?->nama_karyawan ?? $item->user?->name ?? $item->karyawan_nik,
+                'label' => ($isPulang ? 'Absen Pulang Selfie' : 'Absen Masuk Selfie')
+                    .($scanTime ? ' ('.substr($scanTime, 0, 5).' WIB)' : ''),
+                'attendance_type' => $item->attendance_type,
+                'scan_time' => $scanTime,
+                'start_date' => $item->scan_date?->toDateString(),
+                'end_date' => null,
+                'reason' => $item->visit_note,
+                'visit_note' => $item->visit_note,
+                'location_address' => $item->location_address,
+                'latitude' => $item->latitude,
+                'longitude' => $item->longitude,
+                'distance_meters' => $item->distance_meters,
+                'google_maps_url' => $item->googleMapsUrl(),
+                'public_approval_url' => $canDecide
+                    ? app(SelfieAttendanceApprovalService::class)->publicApprovalUrl($item)
+                    : null,
+                'has_photo' => filled($item->photo_path),
+                'status' => $item->status,
+                'can_decide' => $canDecide,
+                'manager_approved_at' => $item->manager_approved_at,
+                'hr_approved_at' => null,
+                'reject_reason' => $item->reject_reason,
+                'pending_with' => $statusInfo['pending_with'],
+                'rejected_by_name' => $statusInfo['rejected_by_name'],
+                'created_at' => $item->created_at?->toIso8601String(),
+            ];
+        }
+
         $canDecide = $item->status === 'pending' && $item->manager_approved_at === null;
         $statusInfo = $this->enrichRequestStatusInfo($item, $item->user);
 

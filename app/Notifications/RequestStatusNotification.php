@@ -24,6 +24,7 @@ class RequestStatusNotification extends Notification
             'LEMBUR' => 'Lembur',
             'PH' => 'PH',
             'EO' => 'Extra Off',
+            'ABSEN SELFIE', 'ABSEN_SELFIE' => 'Absensi Selfie',
             default => 'Cuti',
         };
 
@@ -51,6 +52,7 @@ class RequestStatusNotification extends Notification
             'PH' => '/staff/public-holiday',
             'EO' => '/staff/extra-off',
             'IZIN' => '/staff/permission',
+            'ABSEN SELFIE', 'ABSEN_SELFIE' => '/staff/attendance',
             default => '/staff/leave',
         };
     }
@@ -62,6 +64,7 @@ class RequestStatusNotification extends Notification
             'PH' => '/requests/public-holiday',
             'EO' => '/requests/extra-off',
             'IZIN' => '/requests/permission',
+            'ABSEN SELFIE', 'ABSEN_SELFIE' => '/tabs/attendance',
             default => '/requests/leave',
         };
     }

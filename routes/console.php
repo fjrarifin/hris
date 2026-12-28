@@ -45,6 +45,11 @@ Schedule::command('birthdays:send-greetings')
     ->withoutOverlapping()
     ->runInBackground();
 
+Schedule::command('selfie-attendance:send-reminders --slot=3')
+    ->dailyAt('12:30')
+    ->withoutOverlapping()
+    ->runInBackground();
+
 Schedule::command('approval:send-reminders --slot=1')
     ->dailyAt('18:00')
     ->withoutOverlapping()

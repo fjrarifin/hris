@@ -14,6 +14,24 @@ class Karyawan extends Model
         'general manager',
     ];
 
+    private const NON_STAFF_POSITION_KEYWORDS = [
+        'leader',
+        'spv',
+        'supervisor',
+        'asst. manager',
+        'asst manager',
+        'assistant manager',
+        'manager',
+        'gm',
+        'general manager',
+        'head',
+        'coordinator',
+        'director',
+        'direktur',
+        'vp',
+        'chief',
+    ];
+
     protected $table = 'm_karyawan';
 
     protected $primaryKey = 'nik';
@@ -115,6 +133,32 @@ class Karyawan extends Model
         $positionTitle = strtolower(trim((string) ($this->posisi_title ?: $this->jabatan ?: $this->posisi)));
 
         return ! in_array($positionTitle, self::ATTENDANCE_RADIUS_EXEMPT_POSITIONS, true);
+    }
+
+    public function isStaffLevel(): bool
+    {
+        $rawTitle = strtolower(trim((string) ($this->posisi_title ?: $this->posisi ?: $this->jabatan)));
+        if ($rawTitle === '') {
+            return false;
+        }
+
+        $normalized = trim((string) preg_replace('/^(sr|md|jr|senior|middle|junior)\.?\s+/i', '', $rawTitle));
+
+        foreach (self::NON_STAFF_POSITION_KEYWORDS as $keyword) {
+            if ($normalized === $keyword || str_contains($normalized, $keyword)) {
+                return false;
+            }
+        }
+
+        return $normalized === 'staff'
+            || str_starts_with($normalized, 'staff ')
+            || str_ends_with($normalized, ' staff')
+            || str_contains($normalized, ' staff ');
+    }
+
+    public function requiresSelfieAttendanceApproval(): bool
+    {
+        return $this->isStaffLevel();
     }
 
     public function atasanLangsung()

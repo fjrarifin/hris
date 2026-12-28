@@ -458,6 +458,9 @@ class HrAttendanceReportService
         $locationAddress = isset($payload['location_address']) && is_string($payload['location_address']) && trim($payload['location_address']) !== ''
             ? trim($payload['location_address'])
             : null;
+        $visitNote = isset($payload['visit_note']) && is_string($payload['visit_note']) && trim($payload['visit_note']) !== ''
+            ? trim($payload['visit_note'])
+            : null;
 
         $source = is_string($log->source) && trim($log->source) !== '' ? trim($log->source) : null;
         $verify = is_string($log->verify) && trim($log->verify) !== '' ? trim($log->verify) : null;
@@ -489,6 +492,7 @@ class HrAttendanceReportService
                 ? $payload['attendance_type']
                 : null,
             'location_address' => $locationAddress,
+            'visit_note' => $visitNote,
             'google_maps_url' => $hasLocation
                 ? sprintf('https://www.google.com/maps?q=%.7f,%.7f', $latitude, $longitude)
                 : null,

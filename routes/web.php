@@ -30,6 +30,9 @@ Route::prefix('api/approval')->group(function () {
     Route::get('{token}', [PublicApprovalController::class, 'show'])
         ->name('approval.show');
 
+    Route::get('{token}/photo', [PublicApprovalController::class, 'photo'])
+        ->name('approval.photo');
+
     Route::post('{token}/approve', [PublicApprovalController::class, 'approve'])
         ->name('approval.approve');
 
@@ -39,6 +42,7 @@ Route::prefix('api/approval')->group(function () {
 
 Route::prefix('approval')->group(function () {
     Route::get('{token}', [PublicApprovalController::class, 'show']);
+    Route::get('{token}/photo', [PublicApprovalController::class, 'photo']);
     Route::post('{token}/approve', [PublicApprovalController::class, 'approve']);
     Route::post('{token}/reject', [PublicApprovalController::class, 'reject']);
 });

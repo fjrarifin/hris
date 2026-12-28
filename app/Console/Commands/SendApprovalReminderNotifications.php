@@ -7,8 +7,11 @@ use App\Models\EmployeePermission;
 use App\Models\ExtraOffRequest;
 use App\Models\LeaveRequest;
 use App\Models\PublicHolidayRequest;
+use App\Models\SelfieAttendanceRequest;
+use App\Services\SelfieAttendanceApprovalService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class SendApprovalReminderNotifications extends Command
 {
@@ -16,12 +19,22 @@ class SendApprovalReminderNotifications extends Command
 
     protected $description = 'Send reminder notifications to direct managers for pending staff approvals.';
 
-    public function handle(ApprovalNotificationService $approvalNotification): int
-    {
-        $slot = max(1, min(2, (int) $this->option('slot')));
+    public function handle(
+        ApprovalNotificationService $approvalNotification,
+        SelfieAttendanceApprovalService $selfieApprovalService
+    ): int {
+        $slot = max(1, min(3, (int) $this->option('slot')));
         $sent = 0;
 
-        $this->pendingRequests()->each(function (array $item) use ($approvalNotification, $slot, &$sent): void {
+        $this->pendingRequests()->each(function (array $item) use ($approvalNotification, $selfieApprovalService, $slot, &$sent): void {
+            if ($item['type'] === 'ABSEN_SELFIE') {
+                if ($selfieApprovalService->sendReminder($item['request'], $slot)) {
+                    $sent++;
+                }
+
+                return;
+            }
+
             if ($approvalNotification->notifyManagerReminder($item['request'], $item['type'], $slot)) {
                 $sent++;
             }
@@ -77,6 +90,20 @@ class SendApprovalReminderNotifications extends Command
                         'type' => strtoupper($request->type),
                         'request' => $request,
                     ])
+            )
+            ->concat(
+                Schema::hasTable('selfie_attendance_requests')
+                    ? SelfieAttendanceRequest::query()
+                        ->with(['user.karyawan', 'karyawan', 'supervisor'])
+                        ->pending()
+                        ->whereNotNull('approval_token')
+                        ->where('approval_token_expires_at', '>', now())
+                        ->get()
+                        ->map(fn (SelfieAttendanceRequest $request): array => [
+                            'type' => 'ABSEN_SELFIE',
+                            'request' => $request,
+                        ])
+                    : collect()
             )
             ->sortBy(fn (array $item) => $item['request']->created_at)
             ->values();

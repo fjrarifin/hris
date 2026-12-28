@@ -29,6 +29,7 @@ class ApprovalReminderNotification extends Notification
             'EO' => 'Extra Off',
             'SAKIT' => 'Sakit',
             'IZIN' => 'Izin',
+            'ABSEN_SELFIE' => 'Absensi Selfie',
             default => 'Pengajuan',
         };
         $employeeName = $this->request->user?->karyawan?->nama_karyawan

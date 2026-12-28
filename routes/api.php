@@ -730,6 +730,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
             Route::middleware('frontend.menu:staff-approvals')->group(function () {
                 Route::get('/approvals', [StaffPortalController::class, 'approvals']);
+                Route::get('/approvals/selfie-attendance/{selfieAttendanceRequest}/photo', [StaffPortalController::class, 'selfieApprovalPhoto'])
+                    ->whereNumber('selfieAttendanceRequest');
                 Route::post('/approvals/{type}/{id}', [StaffPortalController::class, 'decideApproval']);
             });
             Route::post('/dashboard/absence-cancellation-notification', [StaffPortalController::class, 'notifyHrAbsenceCancellation']);
@@ -752,6 +754,10 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/', [StaffTeamAttendanceController::class, 'index']);
                 Route::get('/export', [StaffTeamAttendanceController::class, 'export']);
             });
+            Route::get('/team-attendances/logs/{log}/location', [StaffTeamAttendanceController::class, 'scanLocationDetail'])
+                ->whereNumber('log');
+            Route::get('/team-attendances/logs/{log}/photo', [StaffTeamAttendanceController::class, 'selfiePhoto'])
+                ->whereNumber('log');
 
             Route::prefix('performance-reviews')->middleware('frontend.menu:staff-performance-reviews')->group(function () {
                 Route::get('/', [StaffPerformanceReviewController::class, 'index']);
