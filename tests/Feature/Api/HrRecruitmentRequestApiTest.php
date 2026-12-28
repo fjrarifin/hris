@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Http\Services\WhatsAppService;
 use App\Models\FrontendMenu;
 use App\Models\Karyawan;
 use App\Models\RecruitmentRequest;
@@ -10,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
+use Mockery;
 use Tests\TestCase;
 
 class HrRecruitmentRequestApiTest extends TestCase
@@ -18,9 +20,27 @@ class HrRecruitmentRequestApiTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['recruitment_requests', 'recruitment_candidates', 'recruitment_vacancies', 'm_karyawan', 'frontend_menu_user_access', 'frontend_menus', 'users'] as $table) {
+        foreach (['hrd_audit_logs', 'recruitment_requests', 'recruitment_candidates', 'recruitment_vacancies', 'm_karyawan', 'frontend_menu_user_access', 'frontend_menus', 'users'] as $table) {
             Schema::dropIfExists($table);
         }
+
+        Schema::create('hrd_audit_logs', function (Blueprint $table): void {
+            $table->id();
+            $table->string('module');
+            $table->string('action');
+            $table->string('subject_type')->nullable();
+            $table->string('subject_id')->nullable();
+            $table->string('subject_label')->nullable();
+            $table->unsignedBigInteger('actor_user_id')->nullable();
+            $table->string('actor_name')->nullable();
+            $table->string('actor_username')->nullable();
+            $table->json('changes')->nullable();
+            $table->json('before_snapshot')->nullable();
+            $table->json('after_snapshot')->nullable();
+            $table->json('metadata')->nullable();
+            $table->timestamp('occurred_at')->nullable();
+            $table->timestamps();
+        });
 
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
@@ -216,5 +236,252 @@ class HrRecruitmentRequestApiTest extends TestCase
             'title' => 'Android Developer',
             'status' => 'open',
         ]);
+    }
+
+    public function test_hrd_can_manually_record_ongoing_replacement_request_without_approval_flow(): void
+    {
+        $whatsApp = Mockery::mock(WhatsAppService::class);
+        $whatsApp->shouldNotReceive('sendMessage');
+        $this->app->instance(WhatsAppService::class, $whatsApp);
+
+        $hrdUser = User::query()->create([
+            'username' => 'HRD001',
+            'name' => 'Amalia HRBP',
+            'email' => 'amalia@example.test',
+            'password' => 'password',
+            'level' => 2,
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'HRD001',
+            'nama_karyawan' => 'Amalia HRBP',
+            'jabatan' => 'HR Officer',
+            'posisi_title' => 'HRBP',
+            'departement' => 'HRBP',
+            'unit' => 'People Partner',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'SPV001',
+            'nama_karyawan' => 'Budi Supervisor',
+            'jabatan' => 'Supervisor',
+            'posisi_title' => 'Supervisor',
+            'departement' => 'Operasional',
+            'unit' => 'Frontline',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'EMP099',
+            'nama_karyawan' => 'Siti Resign',
+            'jabatan' => 'Cashier',
+            'posisi_title' => 'Senior Cashier',
+            'departement' => 'Operasional',
+            'unit' => 'Frontline',
+        ]);
+
+        $vacancy = RecruitmentVacancy::query()->create([
+            'title' => 'Senior Cashier',
+            'department' => 'Operasional',
+            'unit' => 'Frontline',
+            'status' => 'open',
+        ]);
+
+        Sanctum::actingAs($hrdUser);
+
+        $response = $this->postJson('/api/hr/recruitment/requests', [
+            'input_mode' => 'manual_record',
+            'requester_nik' => 'SPV001',
+            'title' => 'Senior Cashier',
+            'department' => 'Operasional',
+            'unit' => 'Frontline',
+            'quantity' => 1,
+            'hiring_type' => 'replacement',
+            'replaced_employee_nik' => 'EMP099',
+            'employment_status' => 'pkwt',
+            'direct_report_nik' => 'SPV001',
+            'request_date' => '2026-11-15',
+            'start_date' => '2026-12-01',
+            'hiring_status' => 'ongoing',
+            'pic_hiring_nik' => 'HRD001',
+            'vacancy_link_mode' => 'existing',
+            'vacancy_id' => $vacancy->id,
+            'description' => 'Proses hiring sudah berjalan sejak November.',
+            'hrd_notes' => 'Input manual rekap hiring berjalan.',
+        ]);
+
+        $response->assertStatus(201);
+
+        $created = RecruitmentRequest::query()->firstOrFail();
+        $this->assertEquals('SPV001', $created->requester_nik);
+        $this->assertEquals('approved', $created->status);
+        $this->assertEquals('completed', $created->approval_step);
+        $this->assertEquals('ongoing', $created->hiring_status);
+        $this->assertEquals('approved', $created->manager_status);
+        $this->assertEquals('approved', $created->hrbp_status);
+        $this->assertNull($created->approval_token);
+        $this->assertEquals('Siti Resign', $created->replaced_employee_name);
+        $this->assertEquals('Senior Cashier', $created->replaced_employee_position);
+        $this->assertEquals('Budi Supervisor', $created->direct_report_name);
+        $this->assertEquals('Amalia HRBP', $created->pic_hiring_name);
+        $this->assertEquals($vacancy->id, $created->vacancy_id);
+        $this->assertEquals('2026-11-15', $created->request_date->toDateString());
+        $this->assertDatabaseHas('hrd_audit_logs', [
+            'module' => 'RecruitmentRequest',
+            'action' => 'created_manual',
+            'subject_id' => (string) $created->id,
+        ]);
+    }
+
+    public function test_hrd_manual_record_hired_creates_closed_vacancy_and_sets_finished_date(): void
+    {
+        $hrdUser = User::query()->create([
+            'username' => 'HRD002',
+            'name' => 'Amalia HRBP',
+            'email' => 'amalia2@example.test',
+            'password' => 'password',
+            'level' => 2,
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'MGR002',
+            'nama_karyawan' => 'Rina Manager',
+            'jabatan' => 'Manager',
+            'posisi_title' => 'Manager',
+            'departement' => 'Finance',
+            'unit' => 'Accounting',
+        ]);
+
+        Sanctum::actingAs($hrdUser);
+
+        $response = $this->postJson('/api/hr/recruitment/requests', [
+            'input_mode' => 'manual_record',
+            'requester_nik' => 'MGR002',
+            'title' => 'Tax Staff',
+            'department' => 'Finance',
+            'unit' => 'Accounting',
+            'quantity' => 1,
+            'hiring_type' => 'new_hiring',
+            'employment_status' => 'pkwt',
+            'requires_gm' => true,
+            'hiring_status' => 'hired',
+            'vacancy_link_mode' => 'new',
+        ]);
+
+        $response->assertStatus(201);
+
+        $created = RecruitmentRequest::query()->firstOrFail();
+        $this->assertEquals('hired', $created->hiring_status);
+        $this->assertEquals('approved', $created->gm_status);
+        $this->assertNotNull($created->finished_date);
+        $this->assertNotNull($created->vacancy_id);
+        $this->assertDatabaseHas('recruitment_vacancies', [
+            'id' => $created->vacancy_id,
+            'title' => 'Tax Staff',
+            'status' => 'closed',
+        ]);
+    }
+
+    public function test_hrd_can_submit_manual_request_with_approval_flow(): void
+    {
+        $whatsApp = Mockery::mock(WhatsAppService::class);
+        $whatsApp->shouldReceive('sendMessage')
+            ->once()
+            ->with('081234567890', Mockery::type('string'))
+            ->andReturn(['status' => true]);
+        $this->app->instance(WhatsAppService::class, $whatsApp);
+
+        $hrdUser = User::query()->create([
+            'username' => 'HRD003',
+            'name' => 'Amalia HRBP',
+            'email' => 'amalia3@example.test',
+            'password' => 'password',
+            'level' => 2,
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'SPV010',
+            'nama_karyawan' => 'Dedi SPV',
+            'jabatan' => 'Supervisor',
+            'posisi_title' => 'Supervisor',
+            'departement' => 'Marketing',
+            'unit' => 'Digital',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'MGR010',
+            'nama_karyawan' => 'Hendra Manager',
+            'jabatan' => 'Manager',
+            'posisi_title' => 'Manager',
+            'departement' => 'Marketing',
+            'unit' => 'Digital',
+            'no_hp' => '081234567890',
+        ]);
+
+        Sanctum::actingAs($hrdUser);
+
+        $response = $this->postJson('/api/hr/recruitment/requests', [
+            'input_mode' => 'approval_flow',
+            'requester_nik' => 'SPV010',
+            'title' => 'Content Creator',
+            'department' => 'Marketing',
+            'unit' => 'Digital',
+            'quantity' => 2,
+            'hiring_type' => 'new_hiring',
+            'employment_status' => 'pkwt',
+            'requires_gm' => false,
+        ]);
+
+        $response->assertStatus(201);
+
+        $created = RecruitmentRequest::query()->firstOrFail();
+        $this->assertEquals('pending', $created->status);
+        $this->assertEquals('pending', $created->hiring_status);
+        $this->assertEquals('manager', $created->approval_step);
+        $this->assertEquals('MGR010', $created->manager_nik);
+        $this->assertNotNull($created->approval_token);
+    }
+
+    public function test_hrd_manual_request_validates_required_fields_and_options(): void
+    {
+        $hrdUser = User::query()->create([
+            'username' => 'HRD004',
+            'name' => 'Amalia HRBP',
+            'email' => 'amalia4@example.test',
+            'password' => 'password',
+            'level' => 2,
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'SPV020',
+            'nama_karyawan' => 'Andi SPV',
+            'jabatan' => 'Supervisor',
+            'posisi_title' => 'Supervisor',
+            'departement' => 'IT',
+            'unit' => 'Infra',
+        ]);
+
+        Sanctum::actingAs($hrdUser);
+
+        $this->postJson('/api/hr/recruitment/requests', [
+            'input_mode' => 'manual_record',
+            'requester_nik' => 'SPV020',
+            'title' => 'Network Engineer',
+            'department' => 'IT',
+            'unit' => 'Infra',
+            'quantity' => 1,
+            'hiring_type' => 'replacement',
+            'employment_status' => 'pkwt',
+        ])->assertStatus(422)->assertJsonValidationErrors(['replaced_employee_nik']);
+
+        $this->getJson('/api/hr/recruitment/requests/options')
+            ->assertStatus(200)
+            ->assertJsonStructure([
+                'recruiters',
+                'all_employees',
+                'position_titles',
+                'departments',
+                'units',
+                'current_user',
+            ]);
     }
 }

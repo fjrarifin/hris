@@ -593,6 +593,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::middleware('frontend.menu:hr-recruitment-requests')->group(function () {
                 Route::get('recruitment/requests', [HrRecruitmentRequestController::class, 'index']);
                 Route::get('recruitment/requests/options', [HrRecruitmentRequestController::class, 'options']);
+                Route::post('recruitment/requests', [HrRecruitmentRequestController::class, 'store']);
                 Route::post('recruitment/requests/{recruitmentRequest}/decide', [HrRecruitmentRequestController::class, 'decide']);
                 Route::post('recruitment/requests/{recruitmentRequest}/hiring-update', [HrRecruitmentRequestController::class, 'updateHiring']);
             });

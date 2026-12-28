@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Karyawan;
+use App\Models\MasterDepartment;
+use App\Models\MasterPositionTitle;
+use App\Models\MasterUnit;
 use App\Models\RecruitmentRequest;
 use App\Models\RecruitmentVacancy;
 use App\Services\HrdAuditLogService;
 use App\Services\RecruitmentRequestApprovalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class HrRecruitmentRequestController extends Controller
 {
@@ -31,21 +35,229 @@ class HrRecruitmentRequestController extends Controller
                     ->orWhere('divisi', 'Business Partner')
                     ->orWhere('posisi_title', 'like', '%HR%');
             })
-            ->select('nik', 'nama_karyawan', 'posisi_title', 'departement')
+            ->select('nik', 'nama_karyawan', 'posisi_title', 'jabatan', 'departement')
+            ->orderBy('nama_karyawan')
+            ->get();
+
+        $allEmployees = Karyawan::query()
+            ->select('nik', 'nama_karyawan', 'posisi_title', 'jabatan', 'departement', 'unit', 'divisi')
             ->orderBy('nama_karyawan')
             ->get();
 
         if ($recruiters->isEmpty()) {
-            $recruiters = Karyawan::query()
-                ->select('nik', 'nama_karyawan', 'posisi_title', 'departement')
-                ->orderBy('nama_karyawan')
-                ->get();
+            $recruiters = $allEmployees;
         }
+
+        $positionTitles = Schema::hasTable((new MasterPositionTitle())->getTable())
+            ? MasterPositionTitle::query()->where('is_active', true)->orderBy('name')->pluck('name')
+            : collect();
+        if ($positionTitles->isEmpty()) {
+            $positionTitles = $allEmployees->pluck('posisi_title')->filter()->unique()->sort()->values();
+        }
+
+        $departments = Schema::hasTable((new MasterDepartment())->getTable())
+            ? MasterDepartment::query()->where('is_active', true)->orderBy('name')->pluck('name')
+            : collect();
+        if ($departments->isEmpty()) {
+            $departments = $allEmployees->pluck('departement')->filter()->unique()->sort()->values();
+        }
+
+        $units = Schema::hasTable((new MasterUnit())->getTable())
+            ? MasterUnit::query()->where('is_active', true)->orderBy('name')->pluck('name')
+            : collect();
+        if ($units->isEmpty()) {
+            $units = $allEmployees->pluck('unit')->filter()->unique()->sort()->values();
+        }
+
+        $currentUser = Karyawan::query()
+            ->where('nik', $request->user()->username)
+            ->select('nik', 'nama_karyawan', 'posisi_title', 'jabatan', 'departement', 'unit', 'divisi')
+            ->first();
 
         return response()->json([
             'recruiters' => $recruiters,
-            'all_employees' => Karyawan::query()->select('nik', 'nama_karyawan', 'posisi_title', 'departement')->orderBy('nama_karyawan')->get(),
+            'all_employees' => $allEmployees,
+            'position_titles' => $positionTitles,
+            'departments' => $departments,
+            'units' => $units,
+            'current_user' => $currentUser,
         ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $payload = $request->validate([
+            'input_mode' => ['nullable', 'in:manual_record,approval_flow'],
+            'requester_nik' => ['required', 'string', 'max:30', 'exists:m_karyawan,nik'],
+            'title' => ['required', 'string', 'max:150'],
+            'department' => ['required', 'string', 'max:100'],
+            'unit' => ['required', 'string', 'max:100'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'description' => ['nullable', 'string'],
+            'hiring_type' => ['required', 'in:new_hiring,replacement'],
+            'replaced_employee_nik' => ['nullable', 'string', 'max:30', 'required_if:hiring_type,replacement'],
+            'replaced_employee_name' => ['nullable', 'string', 'max:150'],
+            'replaced_employee_position' => ['nullable', 'string', 'max:150'],
+            'employment_status' => ['required', 'in:pkwt,casual'],
+            'direct_report_nik' => ['nullable', 'string', 'max:30'],
+            'direct_report_name' => ['nullable', 'string', 'max:150'],
+            'subordinates' => ['nullable', 'array'],
+            'requires_gm' => ['nullable', 'boolean'],
+            'request_date' => ['nullable', 'date'],
+            'start_date' => ['nullable', 'date'],
+            'finished_date' => ['nullable', 'date'],
+            'hiring_status' => ['nullable', 'in:pending,accepted,rejected,ongoing,hired,canceled'],
+            'pic_hiring_nik' => ['nullable', 'string', 'max:30'],
+            'hrd_notes' => ['nullable', 'string'],
+            'vacancy_link_mode' => ['nullable', 'in:none,existing,new'],
+            'vacancy_id' => ['nullable', 'exists:recruitment_vacancies,id', 'required_if:vacancy_link_mode,existing'],
+        ]);
+
+        $inputMode = $payload['input_mode'] ?? 'manual_record';
+
+        if ($payload['hiring_type'] === 'replacement' && ! empty($payload['replaced_employee_nik'])) {
+            $replacedEmp = Karyawan::where('nik', $payload['replaced_employee_nik'])->first();
+            if ($replacedEmp) {
+                $payload['replaced_employee_name'] = $replacedEmp->nama_karyawan;
+                $payload['replaced_employee_position'] = $replacedEmp->posisi_title ?: $replacedEmp->jabatan;
+            }
+        } else {
+            $payload['replaced_employee_nik'] = null;
+            $payload['replaced_employee_name'] = null;
+            $payload['replaced_employee_position'] = null;
+        }
+
+        if (! empty($payload['direct_report_nik'])) {
+            $directEmp = Karyawan::where('nik', $payload['direct_report_nik'])->first();
+            if ($directEmp) {
+                $payload['direct_report_name'] = $directEmp->nama_karyawan;
+            }
+        } else {
+            $payload['direct_report_name'] = null;
+        }
+
+        $picHiringNik = null;
+        $picHiringName = null;
+        if (! empty($payload['pic_hiring_nik'])) {
+            $pic = Karyawan::where('nik', $payload['pic_hiring_nik'])->first();
+            $picHiringNik = $payload['pic_hiring_nik'];
+            $picHiringName = $pic?->nama_karyawan;
+        }
+
+        $requiresGm = (bool) ($payload['requires_gm'] ?? false);
+        $createData = [
+            'requester_nik' => $payload['requester_nik'],
+            'title' => $payload['title'],
+            'department' => $payload['department'],
+            'unit' => $payload['unit'],
+            'quantity' => $payload['quantity'],
+            'description' => $payload['description'] ?? null,
+            'hiring_type' => $payload['hiring_type'],
+            'replaced_employee_nik' => $payload['replaced_employee_nik'],
+            'replaced_employee_name' => $payload['replaced_employee_name'],
+            'replaced_employee_position' => $payload['replaced_employee_position'],
+            'employment_status' => $payload['employment_status'],
+            'direct_report_nik' => $payload['direct_report_nik'] ?? null,
+            'direct_report_name' => $payload['direct_report_name'],
+            'subordinates' => $payload['subordinates'] ?? [],
+            'requires_gm' => $requiresGm,
+            'request_date' => $payload['request_date'] ?? now()->toDateString(),
+            'start_date' => $payload['start_date'] ?? null,
+            'pic_hiring_nik' => $picHiringNik,
+            'pic_hiring_name' => $picHiringName,
+            'hrd_notes' => $payload['hrd_notes'] ?? null,
+        ];
+
+        if ($inputMode === 'manual_record') {
+            $actor = $request->user();
+            $actorKaryawan = Karyawan::where('nik', $actor->username)->first();
+            $actorName = $actorKaryawan?->nama_karyawan ?: $actor->name;
+            $manualLabel = "Input Manual HRD ({$actorName})";
+            $manualNote = 'Dicatat manual oleh HRD tanpa alur approval WA.';
+            $now = now();
+
+            $hiringStatus = in_array($payload['hiring_status'] ?? null, ['accepted', 'ongoing', 'hired', 'canceled'], true)
+                ? $payload['hiring_status']
+                : 'ongoing';
+
+            $finishedDate = $payload['finished_date'] ?? null;
+            if ($hiringStatus === 'hired' && empty($finishedDate)) {
+                $finishedDate = now()->toDateString();
+            }
+
+            $vacancyId = null;
+            $vacancyMode = $payload['vacancy_link_mode'] ?? 'none';
+            if ($vacancyMode === 'new') {
+                $vacancy = RecruitmentVacancy::query()->create([
+                    'title' => $createData['title'],
+                    'department' => $createData['department'],
+                    'unit' => $createData['unit'],
+                    'status' => in_array($hiringStatus, ['hired', 'canceled'], true) ? 'closed' : 'open',
+                ]);
+                $vacancyId = $vacancy->id;
+            } elseif ($vacancyMode === 'existing' && ! empty($payload['vacancy_id'])) {
+                $vacancyId = (int) $payload['vacancy_id'];
+            }
+
+            $createData = array_merge($createData, [
+                'status' => 'approved',
+                'approval_step' => 'completed',
+                'hiring_status' => $hiringStatus,
+                'finished_date' => $finishedDate,
+                'vacancy_id' => $vacancyId,
+                'manager_name' => $manualLabel,
+                'manager_status' => 'approved',
+                'manager_approved_at' => $now,
+                'manager_notes' => $manualNote,
+                'gm_name' => $requiresGm ? $manualLabel : null,
+                'gm_status' => $requiresGm ? 'approved' : null,
+                'gm_approved_at' => $requiresGm ? $now : null,
+                'gm_notes' => $requiresGm ? $manualNote : null,
+                'hrbp_nik' => $actorKaryawan?->nik ?? $actor->username,
+                'hrbp_name' => $actorName,
+                'hrbp_status' => 'approved',
+                'hrbp_approved_at' => $now,
+                'hrbp_notes' => $payload['hrd_notes'] ?: $manualNote,
+            ]);
+
+            $recruitmentRequest = RecruitmentRequest::query()->create($createData);
+        } else {
+            $vacancyId = null;
+            if (($payload['vacancy_link_mode'] ?? 'none') === 'existing' && ! empty($payload['vacancy_id'])) {
+                $vacancyId = (int) $payload['vacancy_id'];
+            }
+
+            $createData = array_merge($createData, [
+                'status' => 'pending',
+                'hiring_status' => 'pending',
+                'finished_date' => null,
+                'vacancy_id' => $vacancyId,
+            ]);
+
+            $recruitmentRequest = RecruitmentRequest::query()->create($createData);
+            app(RecruitmentRequestApprovalService::class)->initiateApproval($recruitmentRequest);
+        }
+
+        app(HrdAuditLogService::class)->record(
+            $request,
+            'RecruitmentRequest',
+            'created_manual',
+            "Recruitment Request #{$recruitmentRequest->id} ({$recruitmentRequest->title}) created manually by HR ({$inputMode})",
+            null,
+            $recruitmentRequest->fresh(),
+            RecruitmentRequest::class,
+            $recruitmentRequest->id,
+            ['input_mode' => $inputMode]
+        );
+
+        $responseMessage = $inputMode === 'manual_record'
+            ? 'Pengajuan manpower manual berhasil dicatat.'
+            : 'Pengajuan manpower berhasil dibuat dan notifikasi approval telah dikirim.';
+
+        return response()->json([
+            'message' => $responseMessage,
+            'data' => $recruitmentRequest->fresh(['requester', 'vacancy', 'replacedEmployee', 'directReport', 'manager', 'gm', 'hrbp', 'picHiring']),
+        ], 201);
     }
 
     public function decide(Request $request, RecruitmentRequest $recruitmentRequest): JsonResponse

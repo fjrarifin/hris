@@ -178,6 +178,9 @@ class HrRecruitmentDashboardController extends Controller
         $allRequests = $requestQuery->get();
 
         $permintaanPenggantian = $allRequests->filter(function ($r) {
+            if ($r->hiring_type === 'replacement') {
+                return true;
+            }
             $text = strtolower((string) ($r->title . ' ' . $r->description));
             return str_contains($text, 'ganti') || str_contains($text, 'replace') || str_contains($text, 'penggantian') || str_contains($text, 'resign');
         })->count();
