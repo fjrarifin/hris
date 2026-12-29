@@ -113,6 +113,7 @@ class StaffRecruitmentRequestController extends Controller
 
         $payload['requester_nik'] = $request->user()->username;
         $payload['request_date'] = $payload['request_date'] ?? now()->toDateString();
+        $payload['start_date'] = null;
         $payload['status'] = 'pending';
         $payload['hiring_status'] = 'pending';
         $payload['requires_gm'] = (bool) ($payload['requires_gm'] ?? false);

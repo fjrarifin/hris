@@ -88,10 +88,10 @@
                 @if($request->direct_report_name)
                     <div class="detail-row">
                         <div class="detail"><p class="label">Direct Report</p><p class="value">{{ $request->direct_report_name }}</p></div>
-                        <div class="detail"><p class="label">Target Mulai</p><p class="value">{{ $request->start_date ? \Carbon\Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-' }}</p></div>
+                        <div class="detail"><p class="label">Tanggal Pengajuan</p><p class="value">{{ \Carbon\Carbon::parse($request->request_date ?: $request->created_at)->isoFormat('D MMM YYYY') }}</p></div>
                     </div>
                 @else
-                    <div class="detail"><p class="label">Target Mulai</p><p class="value">{{ $request->start_date ? \Carbon\Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-' }}</p></div>
+                    <div class="detail"><p class="label">Tanggal Pengajuan</p><p class="value">{{ \Carbon\Carbon::parse($request->request_date ?: $request->created_at)->isoFormat('D MMM YYYY') }}</p></div>
                 @endif
                 @if(is_array($request->subordinates) && count($request->subordinates) > 0)
                     @php

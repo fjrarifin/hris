@@ -210,6 +210,7 @@ class HrRecruitmentRequestController extends Controller
                 'status' => 'approved',
                 'approval_step' => 'completed',
                 'hiring_status' => $hiringStatus,
+                'start_date' => $createData['start_date'] ?: now()->toDateString(),
                 'finished_date' => $finishedDate,
                 'vacancy_id' => $vacancyId,
                 'manager_name' => $manualLabel,
@@ -237,6 +238,7 @@ class HrRecruitmentRequestController extends Controller
             $createData = array_merge($createData, [
                 'status' => 'pending',
                 'hiring_status' => 'pending',
+                'start_date' => null,
                 'finished_date' => null,
                 'vacancy_id' => $vacancyId,
             ]);
@@ -302,9 +304,17 @@ class HrRecruitmentRequestController extends Controller
         }
 
         if ($payload['status'] === 'approved') {
+            $actor = $request->user();
+            $actorKaryawan = Karyawan::where('nik', $actor->username)->first();
+
+            $updateData['hrbp_nik'] = $actorKaryawan?->nik ?? $actor->username;
+            $updateData['hrbp_name'] = $actorKaryawan?->nama_karyawan ?: $actor->name;
             $updateData['hrbp_status'] = 'approved';
             $updateData['hrbp_approved_at'] = now();
             $updateData['approval_step'] = 'completed';
+            $updateData['start_date'] = ! empty($payload['start_date'])
+                ? $payload['start_date']
+                : now()->toDateString();
 
             $mode = $payload['vacancy_link_mode'] ?? 'none';
             if ($mode === 'new') {

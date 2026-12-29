@@ -212,10 +212,11 @@ class RecruitmentRequestApprovalService
                 }
             }
 
-            // Final approval complete!
+            // Final approval complete! Hiring start date begins on approval completion date.
             $request->approval_step = 'completed';
             $request->status = 'approved';
             $request->hiring_status = 'accepted';
+            $request->start_date = now()->toDateString();
             $request->approval_token = null;
             $request->approval_token_expires_at = null;
             $request->save();
@@ -380,6 +381,8 @@ class RecruitmentRequestApprovalService
                 ->where('no_hp', '<>', '')
                 ->where(function ($q): void {
                     $q->where('nama_karyawan', 'like', '%Amalia%')
+                        ->orWhere('nama_karyawan', 'like', '%Nury%')
+                        ->orWhere('nama_karyawan', 'like', '%Irgi%')
                         ->orWhere('posisi_title', 'like', '%Recruit%')
                         ->orWhere('jabatan', 'like', '%Recruit%')
                         ->orWhere('posisi_title', 'like', '%Talent%')
@@ -462,6 +465,10 @@ class RecruitmentRequestApprovalService
         if (! $isApproved && $notes) {
             $msg .= "📝 *Catatan*       : {$notes}\n";
         } elseif ($isApproved) {
+            $startDateText = $request->start_date
+                ? Carbon::parse($request->start_date)->isoFormat('D MMM YYYY')
+                : now()->isoFormat('D MMM YYYY');
+            $msg .= "📅 *Mulai Hiring*  : {$startDateText}\n";
             $msg .= "\nPermohonan Anda akan segera diproses oleh Tim Rekrutmen HR. Anda dapat memantau progresnya di menu Pengajuan Rekrutmen.\n";
         }
 
@@ -479,7 +486,9 @@ class RecruitmentRequestApprovalService
 
         $hiringTypeText = $request->hiring_type === 'replacement' ? 'Replacement (Penggantian)' : 'New Hiring (Penambahan)';
         $contractText = strtoupper((string) ($request->employment_status ?: 'PKWT'));
-        $targetDate = $request->start_date ? Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-';
+        $requestDate = $request->request_date
+            ? Carbon::parse($request->request_date)->isoFormat('D MMM YYYY')
+            : ($request->created_at ? Carbon::parse($request->created_at)->isoFormat('D MMM YYYY') : now()->isoFormat('D MMM YYYY'));
 
         $subordinatesCount = is_array($request->subordinates) ? count($request->subordinates) : 0;
         $subordinateText = '-';
@@ -520,7 +529,7 @@ class RecruitmentRequestApprovalService
             $msg .= "👥 *Subordinate*      : {$subordinateText}\n";
         }
 
-        $msg .= "📅 *Target Mulai*     : {$targetDate}\n";
+        $msg .= "📅 *Tanggal Pengajuan*: {$requestDate}\n";
 
         if ($request->description) {
             $msg .= "\n📝 *Alasan Kebutuhan* :\n{$request->description}\n";
@@ -552,14 +561,30 @@ class RecruitmentRequestApprovalService
 
         $hiringTypeText = $request->hiring_type === 'replacement' ? 'Replacement (Penggantian)' : 'New Hiring (Penambahan)';
         $contractText = strtoupper((string) ($request->employment_status ?: 'PKWT'));
-        $targetDate = $request->start_date ? Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-';
+        $startDate = $request->start_date
+            ? Carbon::parse($request->start_date)->isoFormat('D MMM YYYY')
+            : now()->isoFormat('D MMM YYYY');
         $portalUrl = rtrim((string) config('services.frontend.base_url'), '/').'/hr/recruitment/requests';
+
+        $approvalTrail = [];
+        if ($request->supervisor_name && $request->supervisor_status === 'approved') {
+            $approvalTrail[] = "• Atasan Langsung: {$request->supervisor_name}";
+        }
+        if ($request->manager_name && $request->manager_status === 'approved') {
+            $approvalTrail[] = "• Manager Dept: {$request->manager_name}";
+        }
+        if ($request->requires_gm && $request->gm_name && $request->gm_status === 'approved') {
+            $approvalTrail[] = "• General Manager: {$request->gm_name}";
+        }
+        if ($request->hrbp_name && $request->hrbp_status === 'approved') {
+            $approvalTrail[] = "• Manager HRBP / HRD: {$request->hrbp_name}";
+        }
 
         $msg = "━━━━━━━━━━━━━━━━━━━━━━━\n";
         $msg .= "✅ *HomPim Play - Manpower Request Siap Diproses*\n";
         $msg .= "━━━━━━━━━━━━━━━━━━━━━━━\n";
         $msg .= "Halo *{$recipientName}*,\n\n";
-        $msg .= "Pengajuan Rekrutmen berikut telah *DISETUJUI PENUH* hingga Manager HRBP dan siap ditindaklanjuti:\n\n";
+        $msg .= "Pengajuan Rekrutmen berikut telah *DISETUJUI PENUH* dan siap ditindaklanjuti:\n\n";
         $msg .= "👤 *Diajukan Oleh*    : {$requesterName}\n";
         if ($requesterPosition) {
             $msg .= "💼 *Posisi Pengaju*   : {$requesterPosition}\n";
@@ -578,7 +603,11 @@ class RecruitmentRequestApprovalService
         if ($request->direct_report_name) {
             $msg .= "🎯 *Direct Report*    : {$request->direct_report_name}\n";
         }
-        $msg .= "📅 *Target Mulai*     : {$targetDate}\n";
+        $msg .= "📅 *Tanggal Mulai Hiring*: {$startDate}\n";
+
+        if ($approvalTrail !== []) {
+            $msg .= "\n✔️ *Disetujui Oleh* :\n".implode("\n", $approvalTrail)."\n";
+        }
 
         if ($request->description) {
             $msg .= "\n📝 *Alasan Kebutuhan* :\n{$request->description}\n";

@@ -585,6 +585,26 @@ class HrRecruitmentRequestApiTest extends TestCase
             'no_hp' => '085555555555',
         ]);
 
+        Karyawan::query()->create([
+            'nik' => 'REC002',
+            'nama_karyawan' => 'Nury HRBP',
+            'jabatan' => 'Staff',
+            'posisi_title' => 'HRBP',
+            'departement' => 'HRBP',
+            'unit' => 'HRBP',
+            'no_hp' => '086666666666',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'REC003',
+            'nama_karyawan' => 'Irgi Back Office',
+            'jabatan' => 'Staff',
+            'posisi_title' => 'HRBP',
+            'departement' => 'HRBP',
+            'unit' => 'HRBP',
+            'no_hp' => '087777777777',
+        ]);
+
         Sanctum::actingAs($leaderUser);
 
         $this->postJson('/api/staff/recruitment/requests', [
@@ -605,6 +625,7 @@ class HrRecruitmentRequestApiTest extends TestCase
         $req = RecruitmentRequest::query()->firstOrFail();
         $this->assertEquals('supervisor', $req->approval_step);
         $this->assertEquals('SPV100', $req->supervisor_nik);
+        $this->assertNull($req->start_date);
         $this->assertCount(1, $sentMessages);
         $this->assertEquals('082222222222', $sentMessages[0]['phone']);
         $this->assertStringContainsString('Posisi Pengaju', $sentMessages[0]['message']);
@@ -619,6 +640,7 @@ class HrRecruitmentRequestApiTest extends TestCase
         $req->refresh();
         $this->assertEquals('approved', $req->supervisor_status);
         $this->assertEquals('manager', $req->approval_step);
+        $this->assertNull($req->start_date);
         $this->assertEquals('083333333333', $sentMessages[1]['phone']);
 
         // Step 2: Manager Departemen approves -> moves to Manager HRBP
@@ -626,16 +648,25 @@ class HrRecruitmentRequestApiTest extends TestCase
         $req->refresh();
         $this->assertEquals('approved', $req->manager_status);
         $this->assertEquals('hrbp', $req->approval_step);
+        $this->assertNull($req->start_date);
         $this->assertEquals('084444444444', $sentMessages[2]['phone']);
 
-        // Step 3: Manager HRBP approves -> completed + notifies Requester AND Amalia Recruitment!
+        // Step 3: Manager HRBP approves -> completed, auto-sets start_date to today, notifies Requester + Amalia, Nury, Irgi!
         $service->approve($req);
         $req->refresh();
         $this->assertEquals('completed', $req->approval_step);
         $this->assertEquals('approved', $req->status);
         $this->assertEquals('accepted', $req->hiring_status);
+        $this->assertEquals(now()->toDateString(), $req->start_date->toDateString());
         $notifiedPhones = array_column($sentMessages, 'phone');
         $this->assertContains('081111111111', $notifiedPhones); // Requester
-        $this->assertContains('085555555555', $notifiedPhones); // Amalia Recruitment
+        $this->assertContains('085555555555', $notifiedPhones); // Amalia
+        $this->assertContains('086666666666', $notifiedPhones); // Nury
+        $this->assertContains('087777777777', $notifiedPhones); // Irgi
+        $amaliaMsg = collect($sentMessages)->firstWhere('phone', '085555555555')['message'];
+        $this->assertStringContainsString('Tanggal Mulai Hiring', $amaliaMsg);
+        $this->assertStringContainsString('Disetujui Oleh', $amaliaMsg);
+        $this->assertStringContainsString('Prasetyo Manager', $amaliaMsg);
+        $this->assertStringContainsString('Akmal Manager HRBP', $amaliaMsg);
     }
 }
