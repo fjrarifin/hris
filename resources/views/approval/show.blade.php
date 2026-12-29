@@ -27,32 +27,49 @@
             @if($type === 'leave')
                 <div class="detail"><p class="label">Jenis Cuti</p><p class="value">{{ \App\Models\LeaveRequest::LEAVE_TYPES[$request->leave_type] ?? $request->leave_type }}</p></div>
                 <div class="detail"><p class="label">Periode</p><p class="value">{{ \Carbon\Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') }} - {{ \Carbon\Carbon::parse($request->end_date)->isoFormat('D MMM YYYY') }}</p></div>
-                @if($request->reason)<div class="detail"><p class="label">Keterangan</p><p class="value">{{ $request->reason }}</p></div>@endif
+                @if($request->reason)<div class="detail"><p class="label">Keterangan</p><div class="value-multiline">{{ trim($request->reason) }}</div></div>@endif
             @elseif($type === 'ph')
                 <div class="detail"><p class="label">Hari Libur</p><p class="value">{{ $request->holiday->name }} - {{ \Carbon\Carbon::parse($request->holiday->holiday_date)->isoFormat('D MMM YYYY') }}</p></div>
                 <div class="detail"><p class="label">Tanggal Pengganti</p><p class="value">{{ \Carbon\Carbon::parse($request->claim_date)->isoFormat('D MMM YYYY') }}</p></div>
             @elseif($type === 'permission')
                 <div class="detail"><p class="label">Jenis</p><p class="value">{{ $request->type === 'sakit' ? 'Sakit' : 'Izin Tidak Masuk' }}</p></div>
                 <div class="detail"><p class="label">Tanggal</p><p class="value">{{ \Carbon\Carbon::parse($request->date)->isoFormat('D MMM YYYY') }}</p></div>
-                @if($request->reason)<div class="detail"><p class="label">Alasan</p><p class="value">{{ $request->reason }}</p></div>@endif
+                @if($request->reason)<div class="detail"><p class="label">Alasan</p><div class="value-multiline">{{ trim($request->reason) }}</div></div>@endif
             @elseif($type === 'overtime')
                 <div class="detail"><p class="label">Tanggal Lembur</p><p class="value">{{ \Carbon\Carbon::parse($request->date)->isoFormat('D MMM YYYY') }}</p></div>
                 <div class="detail"><p class="label">Jam Lembur</p><p class="value">{{ $request->start_time }} - {{ $request->end_time }}</p></div>
-                @if($request->reason)<div class="detail"><p class="label">Pekerjaan / Alasan</p><p class="value">{{ $request->reason }}</p></div>@endif
+                @if($request->reason)<div class="detail"><p class="label">Pekerjaan / Alasan</p><div class="value-multiline">{{ trim($request->reason) }}</div></div>@endif
             @elseif($type === 'extra_off')
                 <div class="detail"><p class="label">Tanggal Extra Off</p><p class="value">{{ \Carbon\Carbon::parse($request->claim_date)->isoFormat('D MMM YYYY') }}</p></div>
-                @if($request->notes)<div class="detail"><p class="label">Keterangan</p><p class="value">{{ $request->notes }}</p></div>@endif
+                @if($request->notes)<div class="detail"><p class="label">Keterangan</p><div class="value-multiline">{{ trim($request->notes) }}</div></div>@endif
             @elseif($type === 'recruitment')
-                <div class="detail"><p class="label">Posisi Dibutuhkan</p><p class="value font-semibold">{{ $request->title }}</p></div>
-                <div class="detail"><p class="label">Departemen / Unit</p><p class="value">{{ $request->department }} - {{ $request->unit }}</p></div>
-                <div class="detail"><p class="label">Jumlah Karyawan</p><p class="value">{{ $request->quantity }} Orang</p></div>
-                <div class="detail"><p class="label">Jenis Hiring</p><p class="value">{{ $request->hiring_type === 'replacement' ? 'Replacement' : 'New Hiring' }}</p></div>
+                @php
+                    $approvalStepLabel = match ($request->approval_step) {
+                        'manager' => 'Manager Departemen',
+                        'gm' => 'General Manager (GM)',
+                        'hrbp' => 'Manager HRBP',
+                        default => strtoupper((string) $request->approval_step),
+                    };
+                @endphp
+                <div class="detail">
+                    <p class="label">Posisi Dibutuhkan</p>
+                    <p class="value">{{ $request->title }}</p>
+                    <p style="margin:4px 0 0; font-size:13px; color:#64748b;">{{ $request->department }} · {{ $request->unit }}</p>
+                </div>
+                <div class="detail-row">
+                    <div class="detail"><p class="label">Jenis Hiring</p><p class="value">{{ $request->hiring_type === 'replacement' ? 'Replacement' : 'New Hiring' }}</p></div>
+                    <div class="detail"><p class="label">Jumlah &amp; Kontrak</p><p class="value">{{ $request->quantity }} Orang · {{ strtoupper($request->employment_status ?: 'PKWT') }}</p></div>
+                </div>
                 @if($request->hiring_type === 'replacement')
                     <div class="detail"><p class="label">Menggantikan</p><p class="value">{{ $request->replaced_employee_name }} ({{ $request->replaced_employee_position }})</p></div>
                 @endif
-                <div class="detail"><p class="label">Status Kerja Target</p><p class="value">{{ strtoupper($request->employment_status ?: 'PKWT') }}</p></div>
                 @if($request->direct_report_name)
-                    <div class="detail"><p class="label">Direct Report</p><p class="value">{{ $request->direct_report_name }}</p></div>
+                    <div class="detail-row">
+                        <div class="detail"><p class="label">Direct Report</p><p class="value">{{ $request->direct_report_name }}</p></div>
+                        <div class="detail"><p class="label">Target Mulai</p><p class="value">{{ $request->start_date ? \Carbon\Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-' }}</p></div>
+                    </div>
+                @else
+                    <div class="detail"><p class="label">Target Mulai</p><p class="value">{{ $request->start_date ? \Carbon\Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-' }}</p></div>
                 @endif
                 @if(is_array($request->subordinates) && count($request->subordinates) > 0)
                     @php
@@ -60,9 +77,16 @@
                     @endphp
                     <div class="detail"><p class="label">Subordinate</p><p class="value">{{ implode(', ', array_filter($subNames)) }}</p></div>
                 @endif
-                <div class="detail"><p class="label">Target Mulai</p><p class="value">{{ $request->start_date ? \Carbon\Carbon::parse($request->start_date)->isoFormat('D MMM YYYY') : '-' }}</p></div>
-                <div class="detail"><p class="label">Tahap Persetujuan</p><p class="value font-bold text-primary">{{ strtoupper($request->approval_step) }}</p></div>
-                @if($request->description)<div class="detail"><p class="label">Keterangan / Alasan</p><p class="value">{{ $request->description }}</p></div>@endif
+                <div class="detail">
+                    <p class="label">Tahap Persetujuan</p>
+                    <span class="step-badge">{{ $approvalStepLabel }}</span>
+                </div>
+                @if($request->description)
+                    <div class="detail">
+                        <p class="label">Keterangan / Alasan</p>
+                        <div class="value-multiline">{{ trim($request->description) }}</div>
+                    </div>
+                @endif
             @elseif($type === 'selfie_attendance')
                 @php
                     $isPulang = strtolower((string) $request->attendance_type) === 'pulang';

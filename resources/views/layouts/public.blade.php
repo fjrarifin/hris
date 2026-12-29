@@ -25,9 +25,12 @@
         .card-body { padding: 24px; }
         .employee { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid #e2e8f0; }
         .label { margin: 0 0 4px; color: #64748b; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
-        .value { margin: 0; color: #0f172a; font-size: 15px; font-weight: 700; }
-        .details { display: grid; gap: 14px; }
+        .value { margin: 0; color: #0f172a; font-size: 15px; font-weight: 700; line-height: 1.45; }
+        .value-multiline { margin: 6px 0 0; color: #1e293b; font-size: 14px; font-weight: 500; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+        .details { display: grid; gap: 12px; }
+        .detail-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .detail { padding: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; }
+        .step-badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 4px 10px; border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 13px; font-weight: 700; }
         .notice { margin: 18px 0; padding: 14px; border: 1px solid #fde68a; border-radius: 14px; background: #fffbeb; color: #92400e; font-size: 13px; line-height: 1.55; }
         .message { color: #475569; font-size: 15px; line-height: 1.7; text-align: center; }
         .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -35,8 +38,8 @@
         .button:hover { opacity: .92; transform: translateY(-1px); }
         .button.reject { background: #dc2626; }
         .button.approve { background: #0f766e; }
-        .card-footer { padding: 14px 24px; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; font-size: 12px; line-height: 1.6; text-align: center; }
-        @media (max-width: 520px) { body { padding: 14px; } .card-body, .card-header { padding: 20px; } h1 { font-size: 21px; } }
+        .card-footer { padding: 14px 24px 18px; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; font-size: 12px; line-height: 1.6; text-align: center; }
+        @media (max-width: 520px) { body { padding: 14px 14px max(28px, env(safe-area-inset-bottom)); } .card-body, .card-header { padding: 20px; } h1 { font-size: 21px; } .detail-row { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
