@@ -4,13 +4,17 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PerformanceReview;
+use App\Services\EmployeeCsatReportService;
 use App\Services\PerformanceManagementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class StaffPerformanceReviewController extends Controller
 {
-    public function __construct(private readonly PerformanceManagementService $service) {}
+    public function __construct(
+        private readonly PerformanceManagementService $service,
+        private readonly EmployeeCsatReportService $csatReportService
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -24,8 +28,15 @@ class StaffPerformanceReviewController extends Controller
     public function show(Request $request, PerformanceReview $performanceReview): JsonResponse
     {
         $this->ensureReviewer($request, $performanceReview);
+        $loaded = $performanceReview->load(['employee', 'period', 'items']);
+        $payload = $loaded->toArray();
+        $payload['csat_reference'] = $this->csatReportService->employeeReference(
+            $loaded->employee_nik,
+            $loaded->period?->start_date,
+            $loaded->period?->end_date
+        );
 
-        return response()->json($performanceReview->load(['employee', 'period', 'items']));
+        return response()->json($payload);
     }
 
     public function update(Request $request, PerformanceReview $performanceReview): JsonResponse

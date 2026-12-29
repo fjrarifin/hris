@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\HrAttendanceCorrectionController;
 use App\Http\Controllers\Api\HrContractController;
 use App\Http\Controllers\Api\HrDashboardController;
 use App\Http\Controllers\Api\HrdAuditLogController;
+use App\Http\Controllers\Api\HrEmployeeCsatController;
 use App\Http\Controllers\Api\HrJobdeskController;
 use App\Http\Controllers\Api\HrKpiTemplateController;
 use App\Http\Controllers\Api\HoldingEmployeeController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Api\HrRecruitmentInterviewAgendaController;
 use App\Http\Controllers\Api\HrRecruitmentRequestController;
 use App\Http\Controllers\Api\HrRecruitmentVacancyController;
 use App\Http\Controllers\Api\PublicCareerController;
+use App\Http\Controllers\Api\PublicEmployeeCsatController;
 use App\Http\Controllers\Api\PublicEventAbsenController;
 use App\Http\Controllers\Api\PublicGaWorkOrderApprovalController;
 use App\Http\Controllers\Api\PublicQrHoldingController;
@@ -52,6 +54,7 @@ use App\Http\Controllers\Api\StaffRecruitmentRequestController;
 use App\Http\Controllers\Api\StaffKpiTemplateController;
 use App\Http\Controllers\Api\StaffTalentController;
 use App\Http\Controllers\Api\StaffTeamAttendanceController;
+use App\Http\Controllers\Api\StaffTeamCsatController;
 use App\Http\Controllers\Api\StaffTeamScheduleController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceWebhookController;
@@ -174,6 +177,22 @@ Route::get('/public/employee-by-nik/{nik}', [PublicQrHoldingController::class, '
 Route::post('/public/visitor/register', [PublicVisitorController::class, 'register'])
     ->middleware('throttle:60,1')
     ->withoutMiddleware(['auth']);
+
+// Public Employee CSAT & NPS Survey Endpoints (Static ID Card QR)
+Route::prefix('public/employee-csat')
+    ->withoutMiddleware(['auth'])
+    ->controller(PublicEmployeeCsatController::class)
+    ->group(function () {
+        Route::get('/{token}', 'show')
+            ->where('token', '[A-Za-z0-9_-]{8,64}')
+            ->middleware('throttle:60,1');
+        Route::get('/{token}/photo', 'photo')
+            ->where('token', '[A-Za-z0-9_-]{8,64}')
+            ->middleware('throttle:120,1');
+        Route::post('/{token}/submit', 'submit')
+            ->where('token', '[A-Za-z0-9_-]{8,64}')
+            ->middleware('throttle:15,1');
+    });
 
 // Internal GA EMS -> HRIS Webhooks (protected by X-GA-Service-Secret)
 Route::post('/internal/ga/work-orders/notify-review', [GaWorkOrderProxyController::class, 'notifyReview'])
@@ -650,6 +669,29 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/monthly-revenue', [\App\Http\Controllers\Api\HrPayrollDashboardController::class, 'saveMonthlyRevenue']);
         });
 
+        Route::prefix('hr/csat')
+            ->middleware(['level:1,2', 'frontend.menu:hr-talent-csat'])
+            ->controller(HrEmployeeCsatController::class)
+            ->group(function () {
+                Route::get('/summary', 'summary');
+                Route::get('/responses', 'responses');
+                Route::get('/employees/{nik}/reference', 'employeeReference')->where('nik', '[A-Za-z0-9._-]+');
+                Route::patch('/responses/{response}/audit', 'auditResponse')->whereNumber('response');
+                Route::patch('/responses/{response}/follow-up', 'followUpResponse')->whereNumber('response');
+                Route::post('/reevaluate', 'reevaluate');
+                Route::get('/qr-cards', 'qrCards');
+                Route::post('/qr-cards/generate-missing', 'generateMissingQrCards');
+                Route::post('/qr-cards/{nik}/rotate', 'ensureOrRotateQrCard')->where('nik', '[A-Za-z0-9._-]+');
+                Route::patch('/qr-cards/{nik}/toggle', 'toggleQrCard')->where('nik', '[A-Za-z0-9._-]+');
+                Route::get('/indicators', 'indicators');
+                Route::post('/indicators', 'storeIndicator');
+                Route::put('/indicators/{indicator}', 'updateIndicator')->whereNumber('indicator');
+                Route::delete('/indicators/{indicator}', 'destroyIndicator')->whereNumber('indicator');
+                Route::get('/targets', 'targets');
+                Route::post('/targets/assign', 'assignTargets');
+                Route::post('/targets/notify', 'notifyUnderTargets');
+            });
+
         Route::prefix('staff')->middleware('level:3')->group(function () {
             Route::get('/dashboard', [StaffPortalController::class, 'dashboard']);
             Route::get('/profile', [StaffPortalController::class, 'profile']);
@@ -755,6 +797,15 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/', [StaffTeamAttendanceController::class, 'index']);
                 Route::get('/export', [StaffTeamAttendanceController::class, 'export']);
             });
+            Route::prefix('team-csat')
+                ->middleware('frontend.menu:staff-team-csat')
+                ->controller(StaffTeamCsatController::class)
+                ->group(function () {
+                    Route::get('/summary', 'summary');
+                    Route::get('/responses', 'responses');
+                    Route::get('/targets', 'targets');
+                    Route::patch('/responses/{response}/follow-up', 'followUpResponse')->whereNumber('response');
+                });
             Route::get('/team-attendances/logs/{log}/location', [StaffTeamAttendanceController::class, 'scanLocationDetail'])
                 ->whereNumber('log');
             Route::get('/team-attendances/logs/{log}/photo', [StaffTeamAttendanceController::class, 'selfiePhoto'])

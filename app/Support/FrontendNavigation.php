@@ -165,7 +165,7 @@ class FrontendNavigation
         ];
         $children = $menus->whereIn('key', $approvalKeys)->values()->all();
         $approvalAnchor = $children[0]['key'] ?? null;
-        $talentKeys = ['hr-talent-jobdesks', 'hr-talent-kpis', 'hr-talent-periods', 'hr-talent-reviews'];
+        $talentKeys = ['hr-talent-jobdesks', 'hr-talent-kpis', 'hr-talent-periods', 'hr-talent-reviews', 'hr-talent-csat'];
         $talentChildren = $menus->whereIn('key', $talentKeys)->values()->all();
         $talentAnchor = $talentChildren[0]['key'] ?? null;
 
@@ -302,7 +302,7 @@ class FrontendNavigation
             ->values()
             ->all();
 
-        $supervisorKeys = ['staff-approvals', 'staff-wo-approvals', 'staff-kpi-templates', 'staff-overtime', 'staff-recruitment-requests', 'staff-team-schedules', 'staff-team-attendances', 'staff-subordinate-candidates'];
+        $supervisorKeys = ['staff-approvals', 'staff-wo-approvals', 'staff-kpi-templates', 'staff-overtime', 'staff-recruitment-requests', 'staff-team-schedules', 'staff-team-attendances', 'staff-team-csat', 'staff-subordinate-candidates'];
         $supervisorAnchor = $menus
             ->first(fn (array $menu) => in_array($menu['key'], $supervisorKeys, true))['key'] ?? null;
         $supervisorChildren = $menus
@@ -455,7 +455,7 @@ class FrontendNavigation
             return false;
         }
 
-        if (in_array($menu->key, ['staff-approvals', 'staff-team-schedules', 'staff-team-attendances'], true) && ! $this->hasScheduleSubordinates($user)) {
+        if (in_array($menu->key, ['staff-approvals', 'staff-team-schedules', 'staff-team-attendances', 'staff-team-csat'], true) && ! $this->hasScheduleSubordinates($user)) {
             return false;
         }
 

@@ -64,3 +64,14 @@ Schedule::command('event-absen:send-reminders')
     ->everyMinute()
     ->withoutOverlapping()
     ->runInBackground();
+
+Schedule::command('csat:reevaluate-attendance --days=1')
+    ->everyThirtyMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+Schedule::command('csat:send-target-reminders')
+    ->fridays()
+    ->at('08:30')
+    ->withoutOverlapping()
+    ->runInBackground();

@@ -25,6 +25,7 @@ use App\Models\PublicHoliday;
 use App\Models\PublicHolidayRequest;
 use App\Models\SelfieAttendanceRequest;
 use App\Models\User;
+use App\Services\EmployeeCsatTargetService;
 use App\Services\SelfieAttendanceApprovalService;
 use App\Notifications\GateQrUsageNotification;
 use App\Notifications\LeaveStatusNotification;
@@ -100,6 +101,7 @@ class StaffPortalController extends Controller
             'subordinates_today' => $this->subordinatesToday($user, $today),
             'weekly_attendance' => $this->weeklyAttendance($employee, $today),
             'monthly_insights' => $this->monthlyInsights($user, $employee, $periodStart, $periodEnd, $attendanceDays),
+            'csat_target' => app(EmployeeCsatTargetService::class)->monthlyProgressForEmployee($employee->nik),
             'pending_subordinate_approvals' => $hasSubordinates ? $this->pendingApprovalsFor($user) : collect(),
         ]);
     }

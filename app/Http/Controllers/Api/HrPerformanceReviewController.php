@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Karyawan;
 use App\Models\PerformancePeriod;
 use App\Models\PerformanceReview;
+use App\Services\EmployeeCsatReportService;
 use App\Services\HrdAuditLogService;
 use App\Services\PerformanceManagementService;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class HrPerformanceReviewController extends Controller
 {
-    public function __construct(private readonly PerformanceManagementService $service) {}
+    public function __construct(
+        private readonly PerformanceManagementService $service,
+        private readonly EmployeeCsatReportService $csatReportService
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -28,7 +32,15 @@ class HrPerformanceReviewController extends Controller
 
     public function show(PerformanceReview $performanceReview): JsonResponse
     {
-        return response()->json($performanceReview->load(['employee', 'period', 'reviewer', 'items']));
+        $loaded = $performanceReview->load(['employee', 'period', 'reviewer', 'items']);
+        $payload = $loaded->toArray();
+        $payload['csat_reference'] = $this->csatReportService->employeeReference(
+            $loaded->employee_nik,
+            $loaded->period?->start_date,
+            $loaded->period?->end_date
+        );
+
+        return response()->json($payload);
     }
 
     public function store(Request $request): JsonResponse
