@@ -10,10 +10,14 @@ class RecruitmentRequest extends Model
     protected $fillable = [
         'requester_nik',
         'title',
+        'position_level',
         'department',
         'unit',
         'quantity',
         'description',
+        'jobdesc',
+        'job_requirement',
+        'kpi',
         'status',
         'vacancy_id',
         'hrd_notes',
@@ -27,6 +31,11 @@ class RecruitmentRequest extends Model
         'subordinates',
         'requires_gm',
         'approval_step',
+        'supervisor_nik',
+        'supervisor_name',
+        'supervisor_status',
+        'supervisor_approved_at',
+        'supervisor_notes',
         'manager_nik',
         'manager_name',
         'manager_status',
@@ -56,6 +65,7 @@ class RecruitmentRequest extends Model
         'quantity' => 'integer',
         'subordinates' => 'array',
         'requires_gm' => 'boolean',
+        'supervisor_approved_at' => 'datetime',
         'manager_approved_at' => 'datetime',
         'gm_approved_at' => 'datetime',
         'hrbp_approved_at' => 'datetime',
@@ -83,6 +93,11 @@ class RecruitmentRequest extends Model
     public function directReport(): BelongsTo
     {
         return $this->belongsTo(Karyawan::class, 'direct_report_nik', 'nik');
+    }
+
+    public function supervisor(): BelongsTo
+    {
+        return $this->belongsTo(Karyawan::class, 'supervisor_nik', 'nik');
     }
 
     public function manager(): BelongsTo

@@ -73,6 +73,7 @@ class HrRecruitmentRequestApiTest extends TestCase
             $table->string('nik')->primary();
             $table->string('nama_karyawan');
             $table->string('jabatan')->nullable();
+            $table->string('posisi_level')->nullable();
             $table->string('posisi_title')->nullable();
             $table->string('departement')->nullable();
             $table->string('unit')->nullable();
@@ -98,10 +99,14 @@ class HrRecruitmentRequestApiTest extends TestCase
             $table->id();
             $table->string('requester_nik', 30)->index();
             $table->string('title', 150);
+            $table->string('position_level', 50)->nullable();
             $table->string('department', 100)->nullable();
             $table->string('unit', 100)->nullable();
             $table->integer('quantity')->default(1);
             $table->text('description')->nullable();
+            $table->text('jobdesc')->nullable();
+            $table->text('job_requirement')->nullable();
+            $table->text('kpi')->nullable();
             $table->string('hiring_type', 30)->default('new_hiring');
             $table->string('replaced_employee_nik', 30)->nullable();
             $table->string('replaced_employee_name', 150)->nullable();
@@ -112,6 +117,11 @@ class HrRecruitmentRequestApiTest extends TestCase
             $table->json('subordinates')->nullable();
             $table->boolean('requires_gm')->default(false);
             $table->string('approval_step', 30)->default('manager');
+            $table->string('supervisor_nik', 30)->nullable();
+            $table->string('supervisor_name', 150)->nullable();
+            $table->string('supervisor_status', 30)->nullable();
+            $table->timestamp('supervisor_approved_at')->nullable();
+            $table->text('supervisor_notes')->nullable();
             $table->string('manager_nik', 30)->nullable();
             $table->string('manager_name', 150)->nullable();
             $table->string('manager_status', 30)->default('pending');
@@ -179,10 +189,14 @@ class HrRecruitmentRequestApiTest extends TestCase
 
         $response = $this->postJson('/api/staff/recruitment/requests', [
             'title' => 'Graphic Designer',
+            'position_level' => 'Md.',
             'department' => 'Creative',
             'unit' => 'Design',
             'quantity' => 2,
             'description' => 'We need help for marketing designs.',
+            'jobdesc' => 'Membuat materi visual harian dan kampanye promo.',
+            'job_requirement' => 'Menguasai Adobe Photoshop, Illustrator, dan Figma.',
+            'kpi' => 'Minimal 20 aset desain tepat waktu per bulan.',
             'hiring_type' => 'new_hiring',
             'employment_status' => 'pkwt',
             'requires_gm' => false,
@@ -191,7 +205,11 @@ class HrRecruitmentRequestApiTest extends TestCase
         $response->assertStatus(201);
         $this->assertDatabaseHas('recruitment_requests', [
             'title' => 'Graphic Designer',
+            'position_level' => 'Md.',
             'requester_nik' => 'MGR001',
+            'jobdesc' => 'Membuat materi visual harian dan kampanye promo.',
+            'job_requirement' => 'Menguasai Adobe Photoshop, Illustrator, dan Figma.',
+            'kpi' => 'Minimal 20 aset desain tepat waktu per bulan.',
             'hiring_type' => 'new_hiring',
             'employment_status' => 'pkwt',
         ]);
@@ -292,6 +310,7 @@ class HrRecruitmentRequestApiTest extends TestCase
             'input_mode' => 'manual_record',
             'requester_nik' => 'SPV001',
             'title' => 'Senior Cashier',
+            'position_level' => 'Sr.',
             'department' => 'Operasional',
             'unit' => 'Frontline',
             'quantity' => 1,
@@ -305,7 +324,10 @@ class HrRecruitmentRequestApiTest extends TestCase
             'pic_hiring_nik' => 'HRD001',
             'vacancy_link_mode' => 'existing',
             'vacancy_id' => $vacancy->id,
-            'description' => 'Proses hiring sudah berjalan sejak November.',
+            'description' => 'Menggantikan kasir yang resign.',
+            'jobdesc' => 'Mengelola transaksi kasir dan rekonsiliasi harian.',
+            'job_requirement' => 'Pengalaman kasir minimal 2 tahun, teliti dan jujur.',
+            'kpi' => 'Selisih kas 0% dan akurasi laporan harian 100%.',
             'hrd_notes' => 'Input manual rekap hiring berjalan.',
         ]);
 
@@ -313,6 +335,10 @@ class HrRecruitmentRequestApiTest extends TestCase
 
         $created = RecruitmentRequest::query()->firstOrFail();
         $this->assertEquals('SPV001', $created->requester_nik);
+        $this->assertEquals('Sr.', $created->position_level);
+        $this->assertEquals('Mengelola transaksi kasir dan rekonsiliasi harian.', $created->jobdesc);
+        $this->assertEquals('Pengalaman kasir minimal 2 tahun, teliti dan jujur.', $created->job_requirement);
+        $this->assertEquals('Selisih kas 0% dan akurasi laporan harian 100%.', $created->kpi);
         $this->assertEquals('approved', $created->status);
         $this->assertEquals('completed', $created->approval_step);
         $this->assertEquals('ongoing', $created->hiring_status);
@@ -479,9 +505,137 @@ class HrRecruitmentRequestApiTest extends TestCase
                 'recruiters',
                 'all_employees',
                 'position_titles',
+                'position_levels',
                 'departments',
                 'units',
                 'current_user',
             ]);
+    }
+
+    public function test_approval_chain_supervisor_manager_hrbp_notifies_recruitment_and_omits_kpi_in_wa(): void
+    {
+        $sentMessages = [];
+        $whatsApp = Mockery::mock(WhatsAppService::class);
+        $whatsApp->shouldReceive('sendMessage')
+            ->andReturnUsing(function (string $phone, string $message) use (&$sentMessages) {
+                $sentMessages[] = ['phone' => $phone, 'message' => $message];
+
+                return ['status' => true];
+            });
+        $this->app->instance(WhatsAppService::class, $whatsApp);
+
+        $leaderUser = User::query()->create([
+            'username' => 'LDR001',
+            'name' => 'Andi Leader',
+            'email' => 'andi@example.test',
+            'password' => 'password',
+            'level' => 3,
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'LDR001',
+            'nama_karyawan' => 'Andi Leader',
+            'jabatan' => 'Leader',
+            'posisi_level' => 'Sr.',
+            'posisi_title' => 'Leader',
+            'departement' => 'General Affair',
+            'unit' => 'IT',
+            'no_hp' => '081111111111',
+            'atasan_langsung_nik' => 'SPV100',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'SPV100',
+            'nama_karyawan' => 'Fajar Supervisor',
+            'jabatan' => 'Supervisor',
+            'posisi_title' => 'Supervisor',
+            'departement' => 'General Affair',
+            'unit' => 'IT',
+            'no_hp' => '082222222222',
+            'atasan_langsung_nik' => 'MGR100',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'MGR100',
+            'nama_karyawan' => 'Prasetyo Manager',
+            'jabatan' => 'Manager',
+            'posisi_title' => 'Manager',
+            'departement' => 'General Affair',
+            'unit' => 'IT',
+            'no_hp' => '083333333333',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'HRBP01',
+            'nama_karyawan' => 'Akmal Manager HRBP',
+            'jabatan' => 'Manager',
+            'posisi_title' => 'Manager',
+            'departement' => 'HRBP',
+            'unit' => 'HRBP',
+            'no_hp' => '084444444444',
+        ]);
+
+        Karyawan::query()->create([
+            'nik' => 'REC001',
+            'nama_karyawan' => 'Amalia Recruitment',
+            'jabatan' => 'Staff',
+            'posisi_title' => 'Recruitment',
+            'departement' => 'HRBP',
+            'unit' => 'Recruitment',
+            'no_hp' => '085555555555',
+        ]);
+
+        Sanctum::actingAs($leaderUser);
+
+        $this->postJson('/api/staff/recruitment/requests', [
+            'title' => 'Staff',
+            'position_level' => 'Jr.',
+            'department' => 'General Affair',
+            'unit' => 'IT',
+            'quantity' => 1,
+            'hiring_type' => 'new_hiring',
+            'employment_status' => 'pkwt',
+            'description' => 'Beban tiket IT harian meningkat 2x lipat.',
+            'jobdesc' => 'Troubleshooting PC, printer, jaringan LAN, dan CCTV.',
+            'job_requirement' => 'Minimal SMK/D3 IT, paham jaringan dasar.',
+            'kpi' => 'SLA penyelesaian tiket maksimal 2 jam.',
+            'requires_gm' => false,
+        ])->assertStatus(201);
+
+        $req = RecruitmentRequest::query()->firstOrFail();
+        $this->assertEquals('supervisor', $req->approval_step);
+        $this->assertEquals('SPV100', $req->supervisor_nik);
+        $this->assertCount(1, $sentMessages);
+        $this->assertEquals('082222222222', $sentMessages[0]['phone']);
+        $this->assertStringContainsString('Posisi Pengaju', $sentMessages[0]['message']);
+        $this->assertStringContainsString('Alasan Kebutuhan', $sentMessages[0]['message']);
+        $this->assertStringContainsString('Jobdesc', $sentMessages[0]['message']);
+        $this->assertStringContainsString('Job Requirement', $sentMessages[0]['message']);
+        $this->assertStringNotContainsString('KPI', $sentMessages[0]['message']);
+
+        // Step 1: Atasan Langsung approves -> moves to Manager Departemen
+        $service = app(\App\Services\RecruitmentRequestApprovalService::class);
+        $service->approve($req);
+        $req->refresh();
+        $this->assertEquals('approved', $req->supervisor_status);
+        $this->assertEquals('manager', $req->approval_step);
+        $this->assertEquals('083333333333', $sentMessages[1]['phone']);
+
+        // Step 2: Manager Departemen approves -> moves to Manager HRBP
+        $service->approve($req);
+        $req->refresh();
+        $this->assertEquals('approved', $req->manager_status);
+        $this->assertEquals('hrbp', $req->approval_step);
+        $this->assertEquals('084444444444', $sentMessages[2]['phone']);
+
+        // Step 3: Manager HRBP approves -> completed + notifies Requester AND Amalia Recruitment!
+        $service->approve($req);
+        $req->refresh();
+        $this->assertEquals('completed', $req->approval_step);
+        $this->assertEquals('approved', $req->status);
+        $this->assertEquals('accepted', $req->hiring_status);
+        $notifiedPhones = array_column($sentMessages, 'phone');
+        $this->assertContains('081111111111', $notifiedPhones); // Requester
+        $this->assertContains('085555555555', $notifiedPhones); // Amalia Recruitment
     }
 }

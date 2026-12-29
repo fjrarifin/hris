@@ -18,6 +18,24 @@
                     <span style="display:block; margin-top:2px; font-size:13px; font-weight:500; color:#64748b;">
                         {{ $request->karyawan_nik }} · {{ $request->karyawan?->jabatan ?: ($request->karyawan?->posisi ?: 'Staff') }} · {{ $request->karyawan?->departement ?: ($request->karyawan?->divisi ?: '-') }}
                     </span>
+                @elseif($type === 'recruitment')
+                    @php
+                        $requesterPos = trim(implode(' ', array_filter([
+                            $request->requester?->posisi_level,
+                            $request->requester?->posisi_title ?: $request->requester?->jabatan,
+                        ])));
+                        $requesterOrg = trim(implode(' / ', array_filter([
+                            $request->requester?->departement,
+                            $request->requester?->unit,
+                        ])));
+                        $requesterMeta = implode(' · ', array_filter([$requesterPos, $requesterOrg]));
+                    @endphp
+                    {{ $request->requester?->nama_karyawan ?: ($request->user?->name ?: $request->requester_nik) }}
+                    @if($requesterMeta !== '')
+                        <span style="display:block; margin-top:2px; font-size:13px; font-weight:500; color:#64748b;">
+                            {{ $requesterMeta }}
+                        </span>
+                    @endif
                 @else
                     {{ $request->requester?->nama_karyawan ?: ($request->user?->name ?: $request->requester_nik) }}
                 @endif
@@ -45,20 +63,24 @@
             @elseif($type === 'recruitment')
                 @php
                     $approvalStepLabel = match ($request->approval_step) {
+                        'supervisor' => 'Atasan Langsung',
                         'manager' => 'Manager Departemen',
                         'gm' => 'General Manager (GM)',
                         'hrbp' => 'Manager HRBP',
                         default => strtoupper((string) $request->approval_step),
                     };
                 @endphp
-                <div class="detail">
-                    <p class="label">Posisi Dibutuhkan</p>
-                    <p class="value">{{ $request->title }}</p>
-                    <p style="margin:4px 0 0; font-size:13px; color:#64748b;">{{ $request->department }} · {{ $request->unit }}</p>
+                <div class="detail-row">
+                    <div class="detail"><p class="label">Posisi (Title)</p><p class="value">{{ $request->title }}</p></div>
+                    <div class="detail"><p class="label">Level</p><p class="value">{{ $request->position_level ?: '-' }}</p></div>
                 </div>
                 <div class="detail-row">
-                    <div class="detail"><p class="label">Jenis Hiring</p><p class="value">{{ $request->hiring_type === 'replacement' ? 'Replacement' : 'New Hiring' }}</p></div>
-                    <div class="detail"><p class="label">Jumlah &amp; Kontrak</p><p class="value">{{ $request->quantity }} Orang · {{ strtoupper($request->employment_status ?: 'PKWT') }}</p></div>
+                    <div class="detail"><p class="label">Departemen</p><p class="value">{{ $request->department ?: '-' }}</p></div>
+                    <div class="detail"><p class="label">Unit</p><p class="value">{{ $request->unit ?: '-' }}</p></div>
+                </div>
+                <div class="detail-row">
+                    <div class="detail"><p class="label">Jumlah Dibutuhkan</p><p class="value">{{ $request->quantity }} Orang</p></div>
+                    <div class="detail"><p class="label">Status Kerja &amp; Jenis</p><p class="value">{{ strtoupper($request->employment_status ?: 'PKWT') }} · {{ $request->hiring_type === 'replacement' ? 'Replacement' : 'New Hiring' }}</p></div>
                 </div>
                 @if($request->hiring_type === 'replacement')
                     <div class="detail"><p class="label">Menggantikan</p><p class="value">{{ $request->replaced_employee_name }} ({{ $request->replaced_employee_position }})</p></div>
@@ -83,8 +105,20 @@
                 </div>
                 @if($request->description)
                     <div class="detail">
-                        <p class="label">Keterangan / Alasan</p>
+                        <p class="label">Alasan Kebutuhan</p>
                         <div class="value-multiline">{{ trim($request->description) }}</div>
+                    </div>
+                @endif
+                @if($request->jobdesc)
+                    <div class="detail">
+                        <p class="label">Jobdesc (Deskripsi Pekerjaan)</p>
+                        <div class="value-multiline">{{ trim($request->jobdesc) }}</div>
+                    </div>
+                @endif
+                @if($request->job_requirement)
+                    <div class="detail">
+                        <p class="label">Job Requirement (Kualifikasi)</p>
+                        <div class="value-multiline">{{ trim($request->job_requirement) }}</div>
                     </div>
                 @endif
             @elseif($type === 'selfie_attendance')

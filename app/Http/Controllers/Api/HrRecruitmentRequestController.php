@@ -21,7 +21,7 @@ class HrRecruitmentRequestController extends Controller
     {
         return response()->json(
             RecruitmentRequest::query()
-                ->with(['requester', 'vacancy', 'replacedEmployee', 'directReport', 'manager', 'gm', 'hrbp', 'picHiring'])
+                ->with(['requester', 'vacancy', 'replacedEmployee', 'directReport', 'supervisor', 'manager', 'gm', 'hrbp', 'picHiring'])
                 ->latest()
                 ->get()
         );
@@ -78,6 +78,7 @@ class HrRecruitmentRequestController extends Controller
             'recruiters' => $recruiters,
             'all_employees' => $allEmployees,
             'position_titles' => $positionTitles,
+            'position_levels' => ['Jr.', 'Md.', 'Sr.'],
             'departments' => $departments,
             'units' => $units,
             'current_user' => $currentUser,
@@ -90,10 +91,14 @@ class HrRecruitmentRequestController extends Controller
             'input_mode' => ['nullable', 'in:manual_record,approval_flow'],
             'requester_nik' => ['required', 'string', 'max:30', 'exists:m_karyawan,nik'],
             'title' => ['required', 'string', 'max:150'],
+            'position_level' => ['nullable', 'string', 'max:50'],
             'department' => ['required', 'string', 'max:100'],
             'unit' => ['required', 'string', 'max:100'],
             'quantity' => ['required', 'integer', 'min:1'],
             'description' => ['nullable', 'string'],
+            'jobdesc' => ['nullable', 'string'],
+            'job_requirement' => ['nullable', 'string'],
+            'kpi' => ['nullable', 'string'],
             'hiring_type' => ['required', 'in:new_hiring,replacement'],
             'replaced_employee_nik' => ['nullable', 'string', 'max:30', 'required_if:hiring_type,replacement'],
             'replaced_employee_name' => ['nullable', 'string', 'max:150'],
@@ -148,10 +153,14 @@ class HrRecruitmentRequestController extends Controller
         $createData = [
             'requester_nik' => $payload['requester_nik'],
             'title' => $payload['title'],
+            'position_level' => $payload['position_level'] ?? null,
             'department' => $payload['department'],
             'unit' => $payload['unit'],
             'quantity' => $payload['quantity'],
             'description' => $payload['description'] ?? null,
+            'jobdesc' => $payload['jobdesc'] ?? null,
+            'job_requirement' => $payload['job_requirement'] ?? null,
+            'kpi' => $payload['kpi'] ?? null,
             'hiring_type' => $payload['hiring_type'],
             'replaced_employee_nik' => $payload['replaced_employee_nik'],
             'replaced_employee_name' => $payload['replaced_employee_name'],
@@ -188,12 +197,10 @@ class HrRecruitmentRequestController extends Controller
             $vacancyId = null;
             $vacancyMode = $payload['vacancy_link_mode'] ?? 'none';
             if ($vacancyMode === 'new') {
-                $vacancy = RecruitmentVacancy::query()->create([
-                    'title' => $createData['title'],
-                    'department' => $createData['department'],
-                    'unit' => $createData['unit'],
-                    'status' => in_array($hiringStatus, ['hired', 'canceled'], true) ? 'closed' : 'open',
-                ]);
+                $vacancy = $this->createVacancyFromData(
+                    $createData,
+                    in_array($hiringStatus, ['hired', 'canceled'], true) ? 'closed' : 'open'
+                );
                 $vacancyId = $vacancy->id;
             } elseif ($vacancyMode === 'existing' && ! empty($payload['vacancy_id'])) {
                 $vacancyId = (int) $payload['vacancy_id'];
@@ -256,7 +263,7 @@ class HrRecruitmentRequestController extends Controller
 
         return response()->json([
             'message' => $responseMessage,
-            'data' => $recruitmentRequest->fresh(['requester', 'vacancy', 'replacedEmployee', 'directReport', 'manager', 'gm', 'hrbp', 'picHiring']),
+            'data' => $recruitmentRequest->fresh(['requester', 'vacancy', 'replacedEmployee', 'directReport', 'supervisor', 'manager', 'gm', 'hrbp', 'picHiring']),
         ], 201);
     }
 
@@ -301,12 +308,7 @@ class HrRecruitmentRequestController extends Controller
 
             $mode = $payload['vacancy_link_mode'] ?? 'none';
             if ($mode === 'new') {
-                $vacancy = RecruitmentVacancy::query()->create([
-                    'title' => $recruitmentRequest->title,
-                    'department' => $recruitmentRequest->department,
-                    'unit' => $recruitmentRequest->unit,
-                    'status' => 'open',
-                ]);
+                $vacancy = $this->createVacancyFromData($recruitmentRequest->toArray(), 'open');
                 $updateData['vacancy_id'] = $vacancy->id;
             } elseif ($mode === 'existing' && ! empty($payload['vacancy_id'])) {
                 $updateData['vacancy_id'] = $payload['vacancy_id'];
@@ -318,7 +320,10 @@ class HrRecruitmentRequestController extends Controller
         $recruitmentRequest->update($updateData);
 
         if ($payload['status'] === 'approved') {
-            app(RecruitmentRequestApprovalService::class)->approve($recruitmentRequest, $request->user()->username, $payload['hrd_notes'] ?? null);
+            app(RecruitmentRequestApprovalService::class)->notifyFinalApproved(
+                $recruitmentRequest->fresh(),
+                $request->user()->username
+            );
         } else {
             app(RecruitmentRequestApprovalService::class)->reject($recruitmentRequest, $request->user()->username, $payload['hrd_notes'] ?? null);
         }
@@ -363,12 +368,7 @@ class HrRecruitmentRequestController extends Controller
 
         if (! empty($payload['vacancy_link_mode'])) {
             if ($payload['vacancy_link_mode'] === 'new') {
-                $vacancy = RecruitmentVacancy::query()->create([
-                    'title' => $recruitmentRequest->title,
-                    'department' => $recruitmentRequest->department,
-                    'unit' => $recruitmentRequest->unit,
-                    'status' => 'open',
-                ]);
+                $vacancy = $this->createVacancyFromData($recruitmentRequest->toArray(), 'open');
                 $updateData['vacancy_id'] = $vacancy->id;
             } elseif ($payload['vacancy_link_mode'] === 'existing' && ! empty($payload['vacancy_id'])) {
                 $updateData['vacancy_id'] = $payload['vacancy_id'];
@@ -407,5 +407,47 @@ class HrRecruitmentRequestController extends Controller
             'message' => 'Status operasional rekrutmen berhasil diperbarui.',
             'data' => $recruitmentRequest->fresh(['requester', 'vacancy', 'replacedEmployee', 'directReport', 'picHiring']),
         ]);
+    }
+
+    private function createVacancyFromData(array $source, string $status = 'open'): RecruitmentVacancy
+    {
+        $title = trim((string) ($source['title'] ?? ''));
+        $level = trim((string) ($source['position_level'] ?? ''));
+        $vacancyData = [
+            'title' => $title,
+            'department' => $source['department'] ?? null,
+            'unit' => $source['unit'] ?? null,
+            'status' => $status,
+        ];
+
+        if (Schema::hasColumn('recruitment_vacancies', 'position')) {
+            $vacancyData['position'] = $level !== '' ? "{$level} {$title}" : $title;
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'responsibilities') && ! empty($source['jobdesc'])) {
+            $vacancyData['responsibilities'] = $source['jobdesc'];
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'requirements') && ! empty($source['job_requirement'])) {
+            $vacancyData['requirements'] = $source['job_requirement'];
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'description') && ! empty($source['description'])) {
+            $vacancyData['description'] = $source['description'];
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'hire_type') && ! empty($source['hiring_type'])) {
+            $vacancyData['hire_type'] = $source['hiring_type'] === 'replacement' ? 'replacement' : 'new_hire';
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'replaced_employee_nik') && ! empty($source['replaced_employee_nik'])) {
+            $vacancyData['replaced_employee_nik'] = $source['replaced_employee_nik'];
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'replaced_employee_name') && ! empty($source['replaced_employee_name'])) {
+            $vacancyData['replaced_employee_name'] = $source['replaced_employee_name'];
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'supervisor_nik') && ! empty($source['direct_report_nik'])) {
+            $vacancyData['supervisor_nik'] = $source['direct_report_nik'];
+        }
+        if (Schema::hasColumn('recruitment_vacancies', 'supervisor_name') && ! empty($source['direct_report_name'])) {
+            $vacancyData['supervisor_name'] = $source['direct_report_name'];
+        }
+
+        return RecruitmentVacancy::query()->create($vacancyData);
     }
 }

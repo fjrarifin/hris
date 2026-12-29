@@ -55,6 +55,7 @@ class StaffRecruitmentRequestController extends Controller
 
         return response()->json([
             'position_titles' => $positionTitles,
+            'position_levels' => ['Jr.', 'Md.', 'Sr.'],
             'departments' => $departments,
             'units' => $units,
             'employees' => $employees,
@@ -73,11 +74,15 @@ class StaffRecruitmentRequestController extends Controller
         }
 
         $payload = $request->validate([
-            'title' => ['required', 'string'],
-            'department' => ['required', 'string'],
-            'unit' => ['required', 'string'],
+            'title' => ['required', 'string', 'max:150'],
+            'position_level' => ['nullable', 'string', 'max:50'],
+            'department' => ['required', 'string', 'max:100'],
+            'unit' => ['required', 'string', 'max:100'],
             'quantity' => ['required', 'integer', 'min:1'],
             'description' => ['nullable', 'string'],
+            'jobdesc' => ['nullable', 'string'],
+            'job_requirement' => ['nullable', 'string'],
+            'kpi' => ['nullable', 'string'],
             'hiring_type' => ['required', 'in:new_hiring,replacement'],
             'replaced_employee_nik' => ['nullable', 'string', 'required_if:hiring_type,replacement'],
             'replaced_employee_name' => ['nullable', 'string'],
