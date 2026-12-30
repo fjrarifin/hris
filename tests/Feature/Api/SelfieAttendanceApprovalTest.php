@@ -88,6 +88,34 @@ class SelfieAttendanceApprovalTest extends TestCase
         $this->assertFalse((new Karyawan(['posisi_title' => 'Staff Supervisor']))->isStaffLevel());
     }
 
+    public function test_karyawan_requires_selfie_approval_includes_asman_sales_only(): void
+    {
+        // Staff semua departemen -> wajib approval
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Staff', 'departement' => 'HRBP']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Staff', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+
+        // Asman / Asst. Manager khusus Sales -> wajib approval
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Asst. Manager', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Sr. Asst. Manager', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Asst.Manager', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Assistant Manager', 'divisi' => 'Sales']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Asst. Manager', 'jabatan' => 'Asst. Manager Sales', 'departement' => 'Commercial']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi_title' => 'Asst. Manager', 'jabatan' => 'Asst. Manager Sales', 'departement' => 'Sales Marketing']))->requiresSelfieAttendanceApproval());
+        $this->assertTrue((new Karyawan(['posisi' => 'Asman Sales', 'departement' => 'Commercial']))->requiresSelfieAttendanceApproval());
+
+        // Asman departemen non-Sales -> TIDAK wajib approval
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Asst. Manager', 'departement' => 'HRBP']))->requiresSelfieAttendanceApproval());
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Asst. Manager', 'departement' => 'Finance']))->requiresSelfieAttendanceApproval());
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Asst. Manager', 'departement' => 'Marketing']))->requiresSelfieAttendanceApproval());
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Asst. Manager', 'jabatan' => 'Asst. Manager Marketing', 'departement' => 'Sales Marketing']))->requiresSelfieAttendanceApproval());
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Asman', 'departement' => 'Activity']))->requiresSelfieAttendanceApproval());
+
+        // Level selain Staff & Asman di departemen Sales -> TIDAK wajib approval
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Manager', 'jabatan' => 'Manager Sales', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+        $this->assertFalse((new Karyawan(['posisi_title' => 'Supervisor', 'jabatan' => 'SPV Sales', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+        $this->assertFalse((new Karyawan(['posisi_title' => 'GM', 'departement' => 'Sales']))->requiresSelfieAttendanceApproval());
+    }
+
     public function test_staff_selfie_requires_direct_supervisor_approval_via_public_link_before_entering_attendance_logs(): void
     {
         $sentMessages = [];
@@ -215,6 +243,57 @@ class SelfieAttendanceApprovalTest extends TestCase
         $this->assertSame('Kunjungan klien area Bandung', FingerspotAttendanceLog::first()->raw_payload['visit_note']);
     }
 
+    public function test_asman_sales_requires_approval_while_asman_non_sales_auto_records(): void
+    {
+        $sentMessages = [];
+        $mockWa = Mockery::mock(WhatsAppService::class);
+        $mockWa->shouldReceive('sendMessage')
+            ->andReturnUsing(function (string $phone, string $message) use (&$sentMessages): bool {
+                $sentMessages[] = ['phone' => $phone, 'message' => $message];
+                return true;
+            });
+        $this->app->instance(WhatsAppService::class, $mockWa);
+
+        $salesManager = $this->createEmployee('MGR010', 'Manager Sales', '401', 'Manager', null, null, '0811000401', 'Sales', 'Manager Sales');
+        $asmanSales = $this->createEmployee('ASM001', 'Andi Asman Sales', '402', 'Asst. Manager', 'MGR010', null, '0811000402', 'Sales', 'Asst. Manager Sales');
+        $asmanFinance = $this->createEmployee('ASM002', 'Dewi Asman Finance', '403', 'Asst. Manager', 'MGR010', null, '0811000403', 'Finance', 'Asst. Manager Finance');
+
+        $samplePhoto = 'data:image/jpeg;base64,'.base64_encode('fake-selfie-image-bytes');
+
+        // 1. Asman Sales -> wajib approval atasan langsung (Manager Sales)
+        Sanctum::actingAs($asmanSales);
+        $this->postJson('/api/staff/attendance/selfie', [
+            'photo' => $samplePhoto,
+            'latitude' => -6.8702031,
+            'longitude' => 107.6283523,
+            'visit_note' => 'Kunjungan sekolah B2B',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('requires_approval', true)
+            ->assertJsonPath('approval_status', 'pending');
+
+        $this->assertDatabaseCount('selfie_attendance_requests', 1);
+        $this->assertDatabaseCount('fingerspot_attendance_logs', 0);
+        $this->assertCount(1, $sentMessages);
+        $this->assertSame('62811000401', $sentMessages[0]['phone']);
+        $this->assertStringContainsString('Asst. Manager Sales', $sentMessages[0]['message']);
+
+        // 2. Asman Finance (non-Sales) -> langsung masuk log absensi tanpa approval
+        Sanctum::actingAs($asmanFinance);
+        $this->postJson('/api/staff/attendance/selfie', [
+            'photo' => $samplePhoto,
+            'latitude' => -6.8702031,
+            'longitude' => 107.6283523,
+            'visit_note' => 'Meeting bank',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('requires_approval', false)
+            ->assertJsonPath('approval_status', 'approved');
+
+        $this->assertDatabaseCount('selfie_attendance_requests', 1);
+        $this->assertDatabaseCount('fingerspot_attendance_logs', 1);
+    }
+
     private function createEmployee(
         string $nik,
         string $name,
@@ -222,7 +301,9 @@ class SelfieAttendanceApprovalTest extends TestCase
         string $positionTitle,
         ?string $directSupervisorNik,
         ?string $indirectSupervisorNik,
-        string $phone
+        string $phone,
+        string $department = 'Sales',
+        ?string $jabatan = null
     ): User {
         $user = User::query()->create([
             'username' => $nik,
@@ -239,10 +320,10 @@ class SelfieAttendanceApprovalTest extends TestCase
             'nik' => $nik,
             'pin' => $pin,
             'nama_karyawan' => $name,
-            'jabatan' => $positionTitle,
+            'jabatan' => $jabatan ?: $positionTitle,
             'posisi' => $positionTitle,
             'posisi_title' => $positionTitle,
-            'departement' => 'Sales',
+            'departement' => $department,
             'unit' => 'HQ',
             'no_hp' => $phone,
             'atasan_langsung_nik' => $directSupervisorNik,

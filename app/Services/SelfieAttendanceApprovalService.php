@@ -395,6 +395,7 @@ class SelfieAttendanceApprovalService
         $distanceText = $this->formatDistance($request->distance_meters);
         $visitNote = $request->visit_note ?: '-';
         $supervisorName = $supervisor->nama_karyawan ?: 'Bapak/Ibu';
+        $positionLabel = trim((string) ($employee->jabatan ?: ($employee->posisi_title ?: ($employee->posisi ?: 'Karyawan'))));
         $code = $request->approval_code ?: ('SLF-'.$request->id);
         $mapsUrl = $request->googleMapsUrl() ?: '-';
 
@@ -402,7 +403,7 @@ class SelfieAttendanceApprovalService
             ."🏢 *HomPim Play — {$persona}*\n"
             ."━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             ."Halo Bapak/Ibu *{$supervisorName}*,\n\n"
-            ."Terdapat *{$typeLabel} Selfie (Staff)* yang memerlukan persetujuan Anda sebelum masuk ke rekap absensi.\n\n"
+            ."Terdapat *{$typeLabel} Selfie ({$positionLabel})* yang memerlukan persetujuan Anda sebelum masuk ke rekap absensi.\n\n"
             ."🆔 *Kode*      : {$code}\n"
             ."👤 *Karyawan*  : {$employee->nama_karyawan} ({$employee->nik})\n"
             ."📌 *Tipe*      : {$typeLabel}\n"

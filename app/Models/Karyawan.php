@@ -21,6 +21,7 @@ class Karyawan extends Model
         'asst. manager',
         'asst manager',
         'assistant manager',
+        'asman',
         'manager',
         'gm',
         'general manager',
@@ -156,9 +157,61 @@ class Karyawan extends Model
             || str_contains($normalized, ' staff ');
     }
 
+    public function isAssistantManagerLevel(): bool
+    {
+        $rawTitle = strtolower(trim((string) ($this->posisi_title ?: $this->posisi ?: $this->jabatan)));
+        if ($rawTitle === '') {
+            return false;
+        }
+
+        $normalized = trim((string) preg_replace('/^(sr|md|jr|senior|middle|junior)\.?\s+/i', '', $rawTitle));
+
+        return preg_match('/\b(?:(?:asst|ass)\.\s*|(?:asst|assistant|ass|asisten)\s+)(?:manager|manajer|mgr)\b/i', $normalized) === 1
+            || preg_match('/\basman\b/i', $normalized) === 1;
+    }
+
+    public function isAssistantManagerSales(): bool
+    {
+        if (! $this->isAssistantManagerLevel()) {
+            return false;
+        }
+
+        $roleAndUnitText = strtolower(trim(implode(' ', array_filter([
+            $this->jabatan,
+            $this->posisi_title,
+            $this->posisi,
+            $this->unit,
+        ]))));
+
+        if ($roleAndUnitText !== '' && preg_match('/\bsales\b/i', $roleAndUnitText) === 1) {
+            return true;
+        }
+
+        $orgText = strtolower(trim(implode(' ', array_filter([
+            $this->departement,
+            $this->divisi,
+        ]))));
+
+        if ($orgText === '' || preg_match('/\bsales\b/i', $orgText) !== 1) {
+            return false;
+        }
+
+        // Pada departemen gabungan seperti "Sales Marketing", jika jabatan/unit secara eksplisit
+        // menyebut Marketing (tanpa Sales), jangan klasifikasikan sebagai Asman Sales.
+        if (
+            preg_match('/\bmarketing\b/i', $orgText) === 1
+            && $roleAndUnitText !== ''
+            && preg_match('/\bmarketing\b/i', $roleAndUnitText) === 1
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
     public function requiresSelfieAttendanceApproval(): bool
     {
-        return $this->isStaffLevel();
+        return $this->isStaffLevel() || $this->isAssistantManagerSales();
     }
 
     public function atasanLangsung()

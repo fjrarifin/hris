@@ -16,7 +16,7 @@
                 @if($type === 'selfie_attendance')
                     {{ $request->karyawan?->nama_karyawan ?: ($request->user?->name ?: $request->karyawan_nik) }}
                     <span style="display:block; margin-top:2px; font-size:13px; font-weight:500; color:#64748b;">
-                        {{ $request->karyawan_nik }} · {{ $request->karyawan?->jabatan ?: ($request->karyawan?->posisi ?: 'Staff') }} · {{ $request->karyawan?->departement ?: ($request->karyawan?->divisi ?: '-') }}
+                        {{ $request->karyawan_nik }} · {{ $request->karyawan?->jabatan ?: ($request->karyawan?->posisi_title ?: ($request->karyawan?->posisi ?: 'Karyawan')) }} · {{ $request->karyawan?->departement ?: ($request->karyawan?->divisi ?: '-') }}
                     </span>
                 @elseif($type === 'recruitment')
                     @php
