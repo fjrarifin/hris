@@ -47,8 +47,13 @@ class HrPayrollProcessController extends Controller
             null
         );
 
+        $skippedCount = count($result['skipped'] ?? []);
+        $message = $skippedCount > 0
+            ? "{$result['generated']} draft payroll berhasil dibuat ({$skippedCount} karyawan dilewati)."
+            : "{$result['generated']} draft payroll berhasil dibuat.";
+
         return response()->json([
-            'message' => "{$result['generated']} draft payroll berhasil dibuat.",
+            'message' => $message,
             ...$result,
         ]);
     }

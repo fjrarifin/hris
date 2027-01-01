@@ -89,6 +89,7 @@ class PayrollCalculationService
 
             return [
                 ...Arr::except($attendance, ['days']),
+                'employee_status' => $employee?->status_karyawan,
                 'is_attendance_ready' => $attendance['can_submit'],
                 'can_generate' => $errors === [],
                 'calculation_errors' => $errors,
@@ -126,7 +127,11 @@ class PayrollCalculationService
         DB::transaction(function () use ($preview, $components, &$result): void {
             foreach ($preview['records'] as $record) {
                 if (! $record['can_generate']) {
-                    $result['skipped'][] = ['nik' => $record['nik'], 'errors' => $record['calculation_errors']];
+                    $result['skipped'][] = [
+                        'nik' => $record['nik'],
+                        'name' => $record['name'] ?? null,
+                        'errors' => $record['calculation_errors'],
+                    ];
                     continue;
                 }
 
@@ -137,7 +142,11 @@ class PayrollCalculationService
                     ->first();
 
                 if ($existing && $existing->approval_status !== 'draft') {
-                    $result['skipped'][] = ['nik' => $record['nik'], 'errors' => ['Payroll bukan draft dan tidak boleh ditimpa.']];
+                    $result['skipped'][] = [
+                        'nik' => $record['nik'],
+                        'name' => $record['name'] ?? null,
+                        'errors' => ['Payroll bukan draft dan tidak boleh ditimpa.'],
+                    ];
                     continue;
                 }
 

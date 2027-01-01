@@ -120,16 +120,26 @@ class HrAttendanceReportService
 
     private function attendanceDays(Carbon $start, Carbon $end, Collection $employees): Collection
     {
+        $employeesByPin = $employees
+            ->filter(fn (Karyawan $employee) => filled($employee->pin))
+            ->sortByDesc(fn (Karyawan $employee) => strtoupper((string) $employee->status_karyawan) === 'AKTIF' ? 1 : 0)
+            ->keyBy(fn (Karyawan $employee) => (string) $employee->pin);
+
+        if ($employeesByPin->isEmpty()) {
+            return collect();
+        }
+
         return FingerspotAttendanceLog::query()
-            ->with('karyawan')
             ->whereBetween('scan_date', [$start, $end])
-            ->whereIn('pin', $employees->pluck('pin')->filter()->values())
+            ->whereIn('pin', $employeesByPin->keys()->all())
             ->orderBy('scan_date')
             ->get()
-            ->filter(fn (FingerspotAttendanceLog $log) => $log->karyawan !== null)
-            ->groupBy(fn (FingerspotAttendanceLog $log) => $log->pin.'|'.$log->scan_date->toDateString())
-            ->map(function (Collection $logs): array {
-                $employee = $logs->first()->karyawan;
+            ->groupBy(fn (FingerspotAttendanceLog $log) => ((string) $log->pin).'|'.$log->scan_date->toDateString())
+            ->map(function (Collection $logs) use ($employeesByPin): ?array {
+                $employee = $employeesByPin->get((string) $logs->first()->pin);
+                if (! $employee) {
+                    return null;
+                }
 
                 return [
                     'nik' => $employee->nik,
@@ -137,6 +147,7 @@ class HrAttendanceReportService
                     ...$this->scanSummary($logs),
                 ];
             })
+            ->filter()
             ->keyBy(fn (array $record) => $this->recordKey($record['nik'], $record['date']));
     }
 
