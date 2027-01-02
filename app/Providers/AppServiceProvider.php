@@ -27,11 +27,26 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        RateLimiter::for('career-read', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
-        RateLimiter::for('career-apply-ip', fn (Request $request) => [
-            Limit::perMinute(5)->by('career-ip-minute:'.$request->ip()),
-            Limit::perDay(30)->by('career-ip-day:'.$request->ip()),
-        ]);
+        $resolveCareerClientIp = static function (Request $request): string {
+            foreach (['CF-Connecting-IP', 'True-Client-IP'] as $header) {
+                $candidate = trim((string) $request->headers->get($header, ''));
+                if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP)) {
+                    return $candidate;
+                }
+            }
+
+            return (string) ($request->ip() ?: 'unknown');
+        };
+
+        RateLimiter::for('career-read', fn (Request $request) => Limit::perMinute(180)->by($resolveCareerClientIp($request)));
+        RateLimiter::for('career-apply-ip', function (Request $request) use ($resolveCareerClientIp): array {
+            $clientIp = $resolveCareerClientIp($request);
+
+            return [
+                Limit::perMinute(15)->by('career-ip-minute:'.$clientIp),
+                Limit::perDay(120)->by('career-ip-day:'.$clientIp),
+            ];
+        });
         RateLimiter::for('career-apply-identity', function (Request $request): array {
             $email = mb_strtolower(trim((string) $request->input('email')));
             $phone = preg_replace('/\D+/', '', (string) $request->input('phone')) ?: '';
@@ -40,10 +55,15 @@ class AppServiceProvider extends ServiceProvider
             }
             $slug = (string) $request->route('slug');
 
-            return [
-                Limit::perDay(3)->by('career-email:'.$slug.':'.hash('sha256', $email)),
-                Limit::perDay(3)->by('career-phone:'.$slug.':'.hash('sha256', $phone)),
-            ];
+            $limits = [];
+            if ($email !== '') {
+                $limits[] = Limit::perDay(3)->by('career-email:'.$slug.':'.hash('sha256', $email));
+            }
+            if ($phone !== '') {
+                $limits[] = Limit::perDay(3)->by('career-phone:'.$slug.':'.hash('sha256', $phone));
+            }
+
+            return $limits;
         });
 
         Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $isValid): bool {

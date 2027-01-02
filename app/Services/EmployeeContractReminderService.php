@@ -80,9 +80,33 @@ class EmployeeContractReminderService
             ->map(fn (int $days): string => $today->copy()->addDays($days)->toDateString())
             ->all();
 
-        return DB::table('t_kontrak_karyawan as contracts')
-            ->leftJoin('m_karyawan as employees', 'employees.nik', '=', 'contracts.nik')
-            ->leftJoin('m_karyawan as supervisor', 'supervisor.nik', '=', 'employees.atasan_langsung_nik')
+        $isMySql = in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true);
+
+        $query = DB::table('t_kontrak_karyawan as contracts');
+
+        if ($isMySql) {
+            $query
+                ->leftJoin('m_karyawan as employees', function ($join): void {
+                    $join->on(
+                        DB::raw('employees.nik COLLATE utf8mb4_unicode_ci'),
+                        '=',
+                        DB::raw('contracts.nik COLLATE utf8mb4_unicode_ci')
+                    );
+                })
+                ->leftJoin('m_karyawan as supervisor', function ($join): void {
+                    $join->on(
+                        DB::raw('supervisor.nik COLLATE utf8mb4_unicode_ci'),
+                        '=',
+                        DB::raw('employees.atasan_langsung_nik COLLATE utf8mb4_unicode_ci')
+                    );
+                });
+        } else {
+            $query
+                ->leftJoin('m_karyawan as employees', 'employees.nik', '=', 'contracts.nik')
+                ->leftJoin('m_karyawan as supervisor', 'supervisor.nik', '=', 'employees.atasan_langsung_nik');
+        }
+
+        return $query
             ->where('contracts.status_kontrak', 'AKTIF')
             ->whereIn('contracts.end_date', $reminderDates)
             ->orderBy('contracts.end_date')

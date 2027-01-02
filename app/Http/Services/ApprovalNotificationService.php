@@ -638,9 +638,16 @@ class ApprovalNotificationService
             'EO' => 'Extra Off',
             'SAKIT' => 'Sakit',
             'IZIN' => 'Izin',
+            'LEMBUR' => 'Lembur',
+            default => strtoupper($type),
+        };
+
+        $detail = match (true) {
+            $request instanceof LeaveRequest => 'Periode: '.Carbon::parse($request->start_date)->format('d M Y').' - '.Carbon::parse($request->end_date)->format('d M Y')."\nAlasan: ".($request->reason ?: '-'),
             $request instanceof PublicHolidayRequest => 'Tanggal Pengambilan: '.Carbon::parse($request->claim_date)->format('d M Y')."\nPH: ".(optional($request->holiday)->name ?: '-'),
             $request instanceof ExtraOffRequest => 'Tanggal Pengambilan: '.Carbon::parse($request->claim_date)->format('d M Y')."\nSumber EO: ".Carbon::parse($request->source_period_start)->format('d M Y').' - '.Carbon::parse($request->source_period_end)->format('d M Y'),
-            $request instanceof EmployeePermission => 'Tanggal: '.Carbon::parse($request->date)->format('d M Y').(($request->end_date && ! $request->end_date->isSameDay($request->date)) ? ' - '.$request->end_date->format('d M Y') : '')."\nAlasan: ".($request->reason ?: '-'),
+            $request instanceof EmployeePermission => 'Tanggal: '.Carbon::parse($request->date)->format('d M Y').(($request->end_date && ! Carbon::parse($request->end_date)->isSameDay(Carbon::parse($request->date))) ? ' - '.Carbon::parse($request->end_date)->format('d M Y') : '')."\nAlasan: ".($request->reason ?: '-'),
+            $request instanceof OvertimeRequest => 'Tanggal: '.Carbon::parse($request->date)->format('d M Y')."\nJam: {$request->start_time} - {$request->end_time}\nAlasan: ".($request->reason ?: '-'),
             default => '',
         };
 
